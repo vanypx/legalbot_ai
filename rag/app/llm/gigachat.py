@@ -93,7 +93,9 @@ class GigaChatProvider(LLMProvider):
                     extra={"provider": "gigachat", "model": self._model, "status": e.response.status_code},
                 )
                 raise
-            content = resp.json()["choices"][0]["message"]["content"]
+            data = resp.json()
+            content = data["choices"][0]["message"]["content"]
+            usage = data.get("usage", {})
             logger.info(
                 "llm_call",
                 extra={
@@ -101,6 +103,8 @@ class GigaChatProvider(LLMProvider):
                     "model": self._model,
                     "duration_ms": int((_t.perf_counter() - start) * 1000),
                     "answer_len": len(content),
+                    "prompt_tokens": usage.get("prompt_tokens"),
+                    "completion_tokens": usage.get("completion_tokens"),
                     "stream": False,
                 },
             )
