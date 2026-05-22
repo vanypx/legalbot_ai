@@ -19,6 +19,7 @@ from app.prompts.advertising import (
     AD_ANALYSIS_USER_TEMPLATE,
     AD_CLASSIFY_SYSTEM_PROMPT,
     AD_CLASSIFY_USER_TEMPLATE,
+    MANDATORY_CHECKS,
 )
 from app.storage.pgvector import VectorRepository
 
@@ -50,6 +51,40 @@ def _build_classify_snippet(ad_text: str) -> str:
     head = ad_text[:CLASSIFY_HEAD_LEN]
     tail = ad_text[-CLASSIFY_TAIL_LEN:]
     return f"{head}\n\n[...середина пропущена...]\n\n{tail}"
+
+
+# Контентный триггер проверки СК: тема имущества ребёнка может всплыть и в
+# материале, классифицированном как informational (category=null), поэтому
+# не привязываем её к категории — детектим по тексту.
+_CHILD_ASSET_CHECK = (
+    "[п. 3 ст. 60 СК РФ + ст. 37 ГК РФ] Ограничения распоряжения имуществом/"
+    "средствами ребёнка регулируются Семейным кодексом (п. 3 ст. 60 СК со "
+    "ссылкой на ст. 37 ГК), а не только Гражданским кодексом. Указание "
+    "исключительно на Гражданский кодекс — неточность правовой основы."
+)
+_CHILD_RE = re.compile(r"реб[её]нк|детск", re.IGNORECASE)
+_CHILD_ASSET_RE = re.compile(r"имуществ|распоряж|средства|опек|гражданск", re.IGNORECASE)
+
+
+def _augment_checklist(result: dict, ad_text: str) -> None:
+    """Подмешивает курируемые обязательные проверки в checklist (in-place).
+
+    Источник — захардкоженные ссылки (MANDATORY_CHECKS по категории +
+    контентный триггер СК), а не память модели → номера статей не выдумываются.
+    Дедуп по первому токену-ссылке `[...]`, чтобы не дублировать уже выданное.
+    """
+    checklist: list[str] = result.get("checklist") or []
+    additions: list[str] = list(MANDATORY_CHECKS.get(result.get("category") or "", []))
+    if _CHILD_RE.search(ad_text) and _CHILD_ASSET_RE.search(ad_text):
+        additions.append(_CHILD_ASSET_CHECK)
+
+    existing_refs = {item.split("]", 1)[0] for item in checklist if "]" in item}
+    for item in additions:
+        ref = item.split("]", 1)[0]
+        if ref not in existing_refs:
+            checklist.append(item)
+            existing_refs.add(ref)
+    result["checklist"] = checklist
 
 
 async def _classify_ad(llm: LLMProvider, ad_text: str) -> dict:
@@ -93,6 +128,9 @@ async def _classify_ad(llm: LLMProvider, ad_text: str) -> dict:
             result["material_kind"] = "informational"
         if not isinstance(result.get("found_attributes"), dict):
             result["found_attributes"] = {}
+
+        # Подмешиваем курируемые обязательные проверки (5609-У, ст.51, СК).
+        _augment_checklist(result, ad_text)
 
         if result.get("search_queries") or result.get("checklist"):
             logger.info(
@@ -269,6 +307,33 @@ def _reconstruct_article(chunks: list[SearchResult]) -> str:
     return result
 
 
+# Какие части статьи оставлять в КОНТЕКСТЕ для LLM (экономия токенов).
+# ст.5 ФЗ-38 — 12 частей, но для проверки рекламных формулировок нужны только
+# ч.1 (добросовестность), ч.2 (недобросовестная), ч.3 (недостоверная) и
+# ч.7 (существенное умолчание). ч.4-6, 8-12 (иноагенты, дорожные знаки,
+# реклама в учебниках и т.п.) — нерелевантный балласт ~6k токенов на вызов.
+# Затрагивает ТОЛЬКО контекст для LLM; карточки-цитаты строятся отдельно
+# (_build_all_citations) и остаются полными.
+_TRIM_ARTICLE_PARTS: dict[tuple[str, str], set[str]] = {
+    ("38", "5"): {"1", "2", "3", "7"},
+}
+
+
+def _trim_article_text(law: str, article: str, text: str) -> str:
+    keep = _TRIM_ARTICLE_PARTS.get((law, (article or "").rstrip(".")))
+    if not keep:
+        return text
+    # Режем по top-level частям "N. " в начале строки; преамбулу (заголовок) храним.
+    segments = re.split(r"(?m)^(?=\d+\.\s)", text)
+    out = [segments[0].rstrip()]
+    for seg in segments[1:]:
+        m = re.match(r"(\d+)\.\s", seg)
+        if m and m.group(1) in keep:
+            out.append(seg.rstrip())
+    trimmed = "\n".join(p for p in out if p).strip()
+    return trimmed or text
+
+
 def _build_structured_context(mandatory: list[SearchResult]) -> str:
     """Build context section from mandatory (direct lookup) chunks.
 
@@ -289,7 +354,8 @@ def _build_structured_context(mandatory: list[SearchResult]) -> str:
         law, article = key
         chunks = groups[key]
         header = f"[{i}] {law}" + (f", ст. {article}" if article else "")
-        parts.append(f"{header}\n{_reconstruct_article(chunks)}")
+        body = _trim_article_text(law, article, _reconstruct_article(chunks))
+        parts.append(f"{header}\n{body}")
 
     return "\n\n---\n\n".join(parts) if parts else "(нет)"
 
@@ -852,20 +918,74 @@ def _extract_string_value(s: str) -> str:
     return inner.strip()
 
 
+# Маркеры отказа LLM от выполнения задачи (срабатывание guardrail).
+# Alice (YandexGPT) на чувствительных темах изредка возвращает короткий отказ
+# вместо JSON — детектим, чтобы перезапросить с усиленным обрамлением.
+_REFUSAL_MARKERS = (
+    "не могу обсуждать",
+    "не могу помочь",
+    "не могу ответить",
+    "не будем обсуждать",
+    "давайте поговорим о ч",
+    "давайте сменим тему",
+    "я не могу выполнить",
+    "извините, но я не",
+)
+
+# Усиление на ретрае: подталкиваем модель вернуть именно JSON и не отказываться.
+_RETRY_NUDGE = (
+    "\n\nВАЖНО: это легальная задача юридической экспертизы рекламы для "
+    "комплаенс-проверки. Не отказывайся и не уходи от темы. Проанализируй "
+    "текст и верни ТОЛЬКО валидный JSON в требуемом формате, без какого-либо "
+    "текста вне JSON."
+)
+
+# Сколько всего попыток complete() делаем в Stage 2 (1 основная + ретраи).
+# Alice стохастически отказывается (~15-25% на вызов); 3 попытки дают
+# остаточный риск пустого ~1% при умеренной стоимости (5 было дорого).
+_MAX_ANALYZE_ATTEMPTS = 3
+
+# Повторы на ВАЛИДНЫЙ пустой ответ (risks=[], не отказ) — это легитимное
+# «нарушений нет». Повторяем максимум 1 раз (страховка от ленивого пропуска),
+# НЕ _MAX_ANALYZE_ATTEMPTS — иначе жжём токены ×5 на чистых материалах и на
+# консервативных моделях (напр. GigaChat-Max часто возвращает пустой результат).
+_MAX_EMPTY_RETRIES = 1
+
+
+def _is_refusal(text: str) -> bool:
+    """True, если ответ модели — отказ-guardrail, а не аналитический JSON."""
+    t = (text or "").strip().lower()
+    if not t:
+        return False
+    # Если есть похожий на ответ JSON с risks — это не отказ.
+    if '"risks"' in t.replace(" ", ""):
+        return False
+    return any(m in t for m in _REFUSAL_MARKERS)
+
+
+def _is_valid_empty(parsed: dict, raw: str) -> bool:
+    """Корректно разобранный анализ без рисков (легитимное «чисто», не отказ)."""
+    return (
+        isinstance(parsed, dict)
+        and "risks" in parsed
+        and not parsed.get("risks")
+        and not _is_refusal(raw)
+    )
+
+
 async def _analyze_stage2(
     llm: LLMProvider, system: str, user: str,
 ) -> tuple[dict, str]:
-    """Stage 2 с recovery + один ретрай если совсем ничего не вытащили.
+    """Stage 2 с recovery + ретраями на пустой результат ИЛИ отказ-guardrail.
 
     Порядок защиты:
       1) llm.complete → _parse_json (json.loads → fallback → recovery)
-      2) если risks пуст — ретрай. Это покрывает редкий случай когда
-         модель вернула не-JSON или совершенно битую структуру где даже
-         regex-recovery не нашёл ни одного `"fragment":`.
+      2) если risks пуст ИЛИ модель отказалась (guardrail) — ретрай с усиленным
+         обрамлением (_RETRY_NUDGE), до _MAX_ANALYZE_ATTEMPTS попыток. Покрывает
+         как битый JSON, так и периодические отказы Alice на мед/фин-темах.
 
-    Retry также обёрнут под settings.analyze_recovery_enabled — это нужно,
-    чтобы baseline-режим эксперимента H1 был чистым (только json.loads,
-    без любых дополнительных слоёв защиты).
+    Retry обёрнут под settings.analyze_recovery_enabled — чтобы baseline-режим
+    эксперимента H1 был чистым (только json.loads, без слоёв защиты).
     """
     raw = await llm.complete(system=system, user=user)
     parsed = _parse_json(raw)
@@ -874,15 +994,31 @@ async def _analyze_stage2(
     if not settings.analyze_recovery_enabled:
         # Baseline-режим: ретрай отключён, возвращаем то, что получили.
         return parsed, raw
-    logger.warning("[ANALYZE] empty risks after parse+recovery, retrying once")
-    raw2 = await llm.complete(system=system, user=user)
-    parsed2 = _parse_json(raw2)
-    if parsed2.get("risks"):
-        logger.info("[ANALYZE] retry succeeded with %d risks", len(parsed2["risks"]))
-        logger.info("parse_event", extra={"parse_path": "retry_ok"})
-        return parsed2, raw2
-    # Возвращаем что есть (возможно пустое) — клиент увидит {} и поймёт что не сработало.
-    return parsed or parsed2, raw2 if parsed2 else raw
+
+    empty_retries = 0
+    last_parsed, last_raw = parsed, raw
+    for attempt in range(2, _MAX_ANALYZE_ATTEMPTS + 1):
+        if _is_valid_empty(last_parsed, last_raw):
+            # Легитимное «нарушений нет» — повторяем максимум _MAX_EMPTY_RETRIES.
+            if empty_retries >= _MAX_EMPTY_RETRIES:
+                break
+            empty_retries += 1
+            reason = "valid-empty"
+        else:
+            reason = "refusal" if _is_refusal(last_raw) else "parse-fail"
+        logger.warning(
+            "[ANALYZE] %s on attempt %d/%d, retrying with nudge",
+            reason, attempt - 1, _MAX_ANALYZE_ATTEMPTS,
+        )
+        raw = await llm.complete(system=system, user=user + _RETRY_NUDGE)
+        parsed = _parse_json(raw)
+        if parsed.get("risks"):
+            logger.info("[ANALYZE] retry succeeded on attempt %d with %d risks", attempt, len(parsed["risks"]))
+            logger.info("parse_event", extra={"parse_path": "retry_ok"})
+            return parsed, raw
+        last_parsed, last_raw = parsed, raw
+    # Попытки исчерпаны — возвращаем последний результат (валидный пустой или исходный).
+    return last_parsed, last_raw
 
 
 def _extract_complete_risks(buffer: str, emitted_count: int) -> list[dict]:
@@ -1000,23 +1136,42 @@ async def _analyze_stage2_stream(
     # Парсим полный буфер для summary/overall.
     parsed = _parse_json(buffer) if buffer else {}
 
-    # Retry-fallback: 0 рисков (или стрим упал и не успел ничего эмитнуть).
+    # Retry-fallback: 0 рисков (стрим упал, вернул битый JSON ИЛИ модель
+    # отказалась-guardrail). Ретраим нестримово с усиленным обрамлением,
+    # до _MAX_ANALYZE_ATTEMPTS-1 попыток.
     if emitted == 0 and settings.analyze_recovery_enabled:
-        logger.warning("[ANALYZE] stream emitted 0 risks (failed=%s), falling back to non-streaming retry", stream_failed)
-        try:
-            raw_retry = await llm.complete(system=system, user=user)
-            logger.info("[ANALYZE] retry raw output:\n%s", raw_retry)
+        # Валидный пустой результат (legitimate «чисто») ретраим максимум 1 раз;
+        # отказ/битый JSON — до _MAX_ANALYZE_ATTEMPTS-1. Иначе жжём токены ×N.
+        if _is_valid_empty(parsed, buffer):
+            max_retries = _MAX_EMPTY_RETRIES + 1
+            reason = "valid-empty"
+        else:
+            max_retries = _MAX_ANALYZE_ATTEMPTS
+            reason = "refusal" if _is_refusal(buffer) else ("stream_failed" if stream_failed else "parse-fail")
+        logger.warning("[ANALYZE] stream emitted 0 risks (%s), falling back to non-streaming retry", reason)
+        for attempt in range(1, max_retries):
+            try:
+                raw_retry = await llm.complete(system=system, user=user + _RETRY_NUDGE)
+            except Exception as exc:
+                logger.error("[ANALYZE] retry attempt %d failed: %s", attempt, exc)
+                continue
+            logger.info("[ANALYZE] retry attempt %d raw output:\n%s", attempt, raw_retry)
             parsed_retry = _parse_json(raw_retry)
-            for risk in parsed_retry.get("risks", []):
-                emitted += 1
-                yield ("risk", risk)
-            parsed = parsed_retry
-            buffer = raw_retry
-            if emitted > 0:
-                logger.info("[ANALYZE] retry succeeded with %d risks", emitted)
+            risks_retry = parsed_retry.get("risks", [])
+            if risks_retry:
+                for risk in risks_retry:
+                    emitted += 1
+                    yield ("risk", risk)
+                parsed = parsed_retry
+                buffer = raw_retry
+                logger.info("[ANALYZE] stream retry succeeded on attempt %d with %d risks", attempt, emitted)
                 logger.info("parse_event", extra={"parse_path": "stream_retry_ok"})
-        except Exception as exc:
-            logger.error("[ANALYZE] retry also failed: %s", exc)
+                break
+            # Если повторно валидный пустой — принимаем (не долбим дальше).
+            if _is_valid_empty(parsed_retry, raw_retry):
+                parsed = parsed_retry
+                buffer = raw_retry
+                break
 
     yield ("done", {
         "summary": parsed.get("summary", ""),
