@@ -36,6 +36,9 @@ class AliceProvider(LLMProvider):
                 {"role": "user", "content": user},
             ],
             max_tokens=max_tokens,
+            # Аналитическая задача — нужна стабильность, а не творчество.
+            # 0.2 даёт «почти детерминированно, но не зашорено».
+            temperature=0.2,
         )
         content = resp.choices[0].message.content or ""
         usage = getattr(resp, "usage", None)
@@ -62,6 +65,7 @@ class AliceProvider(LLMProvider):
                 {"role": "user", "content": user},
             ],
             stream=True,
+            temperature=0.2,  # такая же стабильность, как в complete()
         ) as resp:
             async for chunk in resp:
                 if not chunk.choices:
