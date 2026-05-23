@@ -10,10 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"legalbot/services/internal/analysis/usecase"
 	"legalbot/services/internal/middleware"
 	"legalbot/services/internal/ragclient"
+
+	"github.com/google/uuid"
 )
 
 type AnalysisHandler struct {
@@ -153,7 +154,7 @@ func (h *AnalysisHandler) handleReport(w http.ResponseWriter, r *http.Request, i
 	).Replace(resp.Title)
 	titleClean = strings.Join(strings.Fields(titleClean), " ")
 	safe := "LegalBot_report.pdf"
-	pretty := "LegalBot_отчёт_" + titleClean + ".pdf"
+	pretty := "LegalBot_отчет_" + titleClean + ".pdf"
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(
 		`attachment; filename="%s"; filename*=UTF-8''%s`,

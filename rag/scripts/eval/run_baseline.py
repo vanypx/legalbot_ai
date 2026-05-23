@@ -72,6 +72,10 @@ def main() -> None:
     agg_expected = agg_found = agg_known_fp = agg_known_fp_repro = 0
     agg_sys_risks = agg_unclassified = 0
     report_lines: list[str] = ["# Baseline точности — отчёт\n"]
+    # Сайдкар: полные ответы /analyze по каждому материалу — чтобы потом можно
+    # было прогонять LLM-judge многократно (разные судьи, кросс-bias) БЕЗ
+    # повторного дорогого вызова analyze.
+    sidecar: dict[str, dict] = {}
 
     for idx, m in enumerate(materials):
         if idx:
@@ -81,6 +85,7 @@ def main() -> None:
         resp = analyze_via_container(text)
         risks = resp.get("risks", []) or []
         blobs = [risk_blob(r) for r in risks]
+        sidecar[m["id"]] = resp
 
         report_lines.append(f"\n## {m['id']} — {m['title']}")
         report_lines.append(f"Система ранее (эксперт): {m.get('system_gave','')}")
@@ -138,8 +143,11 @@ def main() -> None:
 
     out = EVAL_DIR / out_name
     out.write_text("\n".join(report_lines), encoding="utf-8")
+    sidecar_path = out.with_suffix(".json")
+    sidecar_path.write_text(json.dumps(sidecar, ensure_ascii=False, indent=2), encoding="utf-8")
     print("\n" + "\n".join(report_lines[:12]))
     print(f"\nПолный отчёт: {out}")
+    print(f"JSON-сайдкар:  {sidecar_path}")
 
 
 if __name__ == "__main__":
