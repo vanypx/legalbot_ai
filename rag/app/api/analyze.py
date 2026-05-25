@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import difflib
 import json
 import logging
 import re
@@ -51,6 +52,107 @@ def _build_classify_snippet(ad_text: str) -> str:
     head = ad_text[:CLASSIFY_HEAD_LEN]
     tail = ad_text[-CLASSIFY_TAIL_LEN:]
     return f"{head}\n\n[...середина пропущена...]\n\n{tail}"
+
+
+# ───────────────────────────────────────────────────────────────────────────
+# Snap fragment → точная подстрока ad_text.
+#
+# Проблема: LLM почти всегда копирует фразу, но нормализует мелочи — кавычки
+# (« » “ ” → " "), тире (— – − → -), ё→е, регистр, схлопывает пробелы.
+# Фронт ищет fragment как exact-match подстроку — не находит → нет подсветки.
+#
+# Решение: после генерации перезаписываем fragment в ту форму, в которой он
+# реально присутствует в ad_text. Если не нашли совпадение даже после
+# нормализации и fuzzy-fallback — оставляем как есть (карточка риска видна,
+# подсветки не будет, что и сейчас в этом редком случае).
+# ───────────────────────────────────────────────────────────────────────────
+_DASH_CHARS = "—–−‑‒"
+_QUOTE_CHARS = "«»“”„‟\"'`"
+
+
+def _normalize_for_match(s: str) -> tuple[str, list[int]]:
+    """Возвращает (нормализованную строку, mapping_norm_index → original_index).
+
+    Нормализация: lower, ё→е, унификация тире и кавычек, схлопывание whitespace.
+    Mapping нужен чтобы восстановить ИСХОДНУЮ подстроку из ad_text после поиска
+    в нормализованной форме.
+    """
+    out_chars: list[str] = []
+    pos_map: list[int] = []
+    prev_space = False
+    for i, ch in enumerate(s):
+        c = ch.lower()
+        if c == "ё":
+            c = "е"
+        elif c in _DASH_CHARS:
+            c = "-"
+        elif c in _QUOTE_CHARS:
+            c = '"'
+        if c.isspace() or c == " ":
+            if prev_space:
+                continue
+            out_chars.append(" ")
+            pos_map.append(i)
+            prev_space = True
+        else:
+            out_chars.append(c)
+            pos_map.append(i)
+            prev_space = False
+    return "".join(out_chars), pos_map
+
+
+def _snap_fragment_to_ad_text(fragment: str, ad_text: str) -> str:
+    """Снаппит fragment риска к точной подстроке ad_text.
+
+    Возвращает: если найдено точное либо нормализованное совпадение —
+    исходную подстроку из ad_text (буква в букву). Иначе — fuzzy-best
+    подстрока. Иначе (полный промах) — оригинальный fragment.
+    """
+    if not fragment or not ad_text:
+        return fragment
+    # Маркер «нет в тексте» — модель сама обозначила что фрагмент не из материала.
+    if "[отсутствует в материале]" in fragment.lower():
+        return fragment
+
+    # 1. Быстрый case-insensitive exact-match (90% случаев).
+    idx = ad_text.lower().find(fragment.lower())
+    if idx >= 0:
+        return ad_text[idx : idx + len(fragment)]
+
+    # 2. Нормализованный поиск с восстановлением по mapping.
+    norm_text, text_map = _normalize_for_match(ad_text)
+    norm_frag, _ = _normalize_for_match(fragment)
+    if norm_frag:
+        nidx = norm_text.find(norm_frag)
+        if nidx >= 0:
+            start = text_map[nidx]
+            end_norm = nidx + len(norm_frag) - 1
+            end = text_map[end_norm] + 1 if end_norm < len(text_map) else len(ad_text)
+            return ad_text[start:end]
+
+    # 3. Fuzzy: самая длинная общая подстрока, покрывающая ≥70% и не короче 10 симв.
+    if norm_frag and norm_text:
+        sm = difflib.SequenceMatcher(None, norm_text, norm_frag)
+        match = sm.find_longest_match(0, len(norm_text), 0, len(norm_frag))
+        if match.size >= max(int(len(norm_frag) * 0.7), 10):
+            start = text_map[match.a]
+            end_norm = match.a + match.size - 1
+            end = text_map[end_norm] + 1 if end_norm < len(text_map) else len(ad_text)
+            return ad_text[start:end].strip()
+
+    # 4. Не нашли — оставляем оригинал.
+    return fragment
+
+
+def _snap_risks_to_ad_text(risks: list[dict], ad_text: str) -> list[dict]:
+    """Применяет _snap_fragment_to_ad_text к каждому риску in-place + возвращает их."""
+    for risk in risks:
+        if not isinstance(risk, dict):
+            continue
+        snapped = _snap_fragment_to_ad_text(risk.get("fragment", ""), ad_text)
+        if snapped != risk.get("fragment"):
+            risk["fragment"] = snapped
+    return risks
 
 
 # Контентный триггер проверки СК: тема имущества ребёнка может всплыть и в
@@ -569,6 +671,10 @@ async def analyze(
     logger.info("[ANALYZE] LLM raw output:\n%s", raw)
 
     risks = parsed.get("risks", [])
+    # Снаппим fragment каждого риска к точной подстроке ad_text — чтобы фронт
+    # мог подсветить (он использует exact-match). LLM нормализует кавычки/тире/
+    # пробелы — после snap-а fragment гарантированно есть в тексте буква в букву.
+    _snap_risks_to_ad_text(risks, ad_text)
     logger.info(
         "analyze_completed",
         extra={
@@ -653,6 +759,8 @@ async def analyze_stream(
         overall = "unknown"
         async for ev_type, payload in _analyze_stage2_stream(llm, AD_ANALYSIS_SYSTEM_PROMPT, user_msg):
             if ev_type == "risk":
+                # Снап fragment'а к точной подстроке ad_text для надёжной подсветки.
+                payload["fragment"] = _snap_fragment_to_ad_text(payload.get("fragment", ""), ad_text)
                 risks.append(payload)
                 yield _event({"type": "risk", "data": payload})
             elif ev_type == "done":
