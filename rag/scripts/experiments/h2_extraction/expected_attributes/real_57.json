@@ -1,0 +1,12 @@
+{
+  "material_id": "real_57",
+  "format": "txt",
+  "category": "food_services",
+  "source_url": "https://sovetreklama.org/2026/05/iz-naimenovanija-torgovyh-tochek-ischezlo-oboznachenie-1/",
+  "expected_attributes": {
+    "object_name": "лапша вок",
+    "company_name": "Лапшичная",
+    "company_address": "Пенза",
+    "website": "laphshichnaya1-pnz.ru"
+  }
+}

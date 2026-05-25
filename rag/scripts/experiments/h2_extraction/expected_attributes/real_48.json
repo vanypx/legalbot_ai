@@ -1,0 +1,12 @@
+{
+  "material_id": "real_48",
+  "format": "docx",
+  "category": "ecommerce",
+  "source_url": "https://sovetreklama.org/2025/08/kriterij-po-kotoromu-osushhestvljaetsja-sravnenie-v-reklame-otsutstvoval/",
+  "expected_attributes": {
+    "object_name": "одежда",
+    "company_name": "Глория джинс",
+    "company_address": "Йошкар-Ола",
+    "website": "gloria-jeans.ru"
+  }
+}

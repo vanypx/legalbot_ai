@@ -1,0 +1,13 @@
+{
+  "material_id": "real_53",
+  "format": "docx",
+  "category": "med_services",
+  "source_url": "https://sovetreklama.org/2024/09/reklamnye-rassylki-priznany-nezakonnymi/",
+  "expected_attributes": {
+    "object_name": "обследование полости рта",
+    "company_name": "Imperial Dental",
+    "company_address": "Челябинск",
+    "phone": "83515551234",
+    "website": "imperial-dental.ru"
+  }
+}

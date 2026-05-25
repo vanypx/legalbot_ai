@@ -1,0 +1,11 @@
+{
+  "material_id": "real_45",
+  "format": "pdf",
+  "category": "food_services",
+  "source_url": "https://sovetreklama.org/2025/08/kriterij-po-kotoromu-osushhestvljaetsja-sravnenie-v-reklame-otsutstvoval/",
+  "expected_attributes": {
+    "object_name": "пицца",
+    "company_name": "Япономания",
+    "website": "yaponomania.ru"
+  }
+}

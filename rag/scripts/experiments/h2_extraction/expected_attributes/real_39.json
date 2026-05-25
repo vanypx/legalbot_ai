@@ -1,0 +1,13 @@
+{
+  "material_id": "real_39",
+  "format": "txt",
+  "category": "furniture",
+  "source_url": "https://sovetreklama.org/2024/06/v-reklame-so-slovami-luchshij-i-samyj-nadjozhnyj-otsutstvovalo-obektivnoe-podtverzhdenie-jetoj-informacii/",
+  "expected_attributes": {
+    "object_name": "корпусная мебель",
+    "company_name": "Мебельная компания \"Мир\"",
+    "company_address": "Пенза",
+    "phone": "84125543210",
+    "website": "mebel-mir58.ru"
+  }
+}

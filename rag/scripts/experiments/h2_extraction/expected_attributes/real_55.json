@@ -1,0 +1,12 @@
+{
+  "material_id": "real_55",
+  "format": "txt",
+  "category": "goods",
+  "source_url": "https://sovetreklama.org/2026/05/iz-naimenovanija-torgovyh-tochek-ischezlo-oboznachenie-1/",
+  "expected_attributes": {
+    "object_name": "Чёрная икра",
+    "company_name": "Икорный дом",
+    "company_address": "Астрахань",
+    "website": "ikra-astra.ru"
+  }
+}

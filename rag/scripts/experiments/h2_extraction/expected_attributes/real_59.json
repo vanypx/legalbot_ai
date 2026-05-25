@@ -1,0 +1,12 @@
+{
+  "material_id": "real_59",
+  "format": "txt",
+  "category": "med_services",
+  "source_url": "https://sovetreklama.org/2026/04/reklama-raznaja-a-narushenie-odno/",
+  "expected_attributes": {
+    "object_name": "диагностика УЗИ",
+    "company_name": "Доктор Мэм",
+    "company_address": "Барнаул",
+    "website": "doctormem-clinic.ru"
+  }
+}

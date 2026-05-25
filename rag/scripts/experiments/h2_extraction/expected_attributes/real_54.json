@@ -1,0 +1,12 @@
+{
+  "material_id": "real_54",
+  "format": "txt",
+  "category": "telecom",
+  "source_url": "https://sovetreklama.org/2026/03/v-reklame-otsutstvovala-sushhestvennaja-informacija-o-reklamiruemom-tovare/",
+  "expected_attributes": {
+    "object_name": "тариф «Близкие»",
+    "company_name": "Вымпел-коммуникации",
+    "license_number": "162357",
+    "website": "beeline.ru"
+  }
+}

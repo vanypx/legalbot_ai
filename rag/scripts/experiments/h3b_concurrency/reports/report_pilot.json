@@ -1,0 +1,45 @@
+{
+  "mode": "pilot",
+  "base_url": "http://localhost:8000",
+  "endpoint": "/analyze/stream",
+  "concurrency_levels": [
+    1,
+    5
+  ],
+  "materials_count": 5,
+  "materials": [
+    "real_01.pdf",
+    "real_05.pdf",
+    "real_09.pdf",
+    "real_11.docx",
+    "real_15.docx"
+  ],
+  "total_requests": 10,
+  "summary_by_concurrency": {
+    "1": {
+      "n_total": 5,
+      "n_success": 5,
+      "n_errors": 0,
+      "error_rate": 0.0,
+      "error_breakdown": {},
+      "p50_ms": 18000.5,
+      "p95_ms": 21838.1,
+      "p99_ms": 21838.1,
+      "max_ms": 21838.1,
+      "min_ms": 17610.9
+    },
+    "5": {
+      "n_total": 5,
+      "n_success": 5,
+      "n_errors": 0,
+      "error_rate": 0.0,
+      "error_breakdown": {},
+      "p50_ms": 22089.5,
+      "p95_ms": 26038.4,
+      "p99_ms": 26038.4,
+      "max_ms": 26038.4,
+      "min_ms": 14643.4
+    }
+  },
+  "finished_at": "2026-05-25T09:41:16.077255Z"
+}

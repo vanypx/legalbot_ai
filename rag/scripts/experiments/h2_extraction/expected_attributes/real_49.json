@@ -1,0 +1,12 @@
+{
+  "material_id": "real_49",
+  "format": "docx",
+  "category": "med_services",
+  "source_url": "https://sovetreklama.org/2025/08/kriterij-po-kotoromu-osushhestvljaetsja-sravnenie-v-reklame-otsutstvoval/",
+  "expected_attributes": {
+    "object_name": "хирург-флеболог",
+    "company_name": "Венздрав",
+    "company_address": "Ульяновск",
+    "website": "venzdrav.ru"
+  }
+}

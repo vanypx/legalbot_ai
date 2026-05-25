@@ -1,0 +1,12 @@
+{
+  "material_id": "real_58",
+  "format": "txt",
+  "category": "ecommerce",
+  "source_url": "https://sovetreklama.org/2025/03/zakon-o-reklame-trebuet-dostovernosti-rasprostranjaemoj-informacii/",
+  "expected_attributes": {
+    "object_name": "продуктовый магазин",
+    "company_name": "магазин №1",
+    "company_address": "Магас",
+    "website": "magas-market1.ru"
+  }
+}

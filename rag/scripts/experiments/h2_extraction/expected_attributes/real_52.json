@@ -1,0 +1,11 @@
+{
+  "material_id": "real_52",
+  "format": "docx",
+  "category": "ecommerce",
+  "source_url": "https://sovetreklama.org/2026/05/iz-naimenovanija-torgovyh-tochek-ischezlo-oboznachenie-1/",
+  "expected_attributes": {
+    "object_name": "маркетплейс",
+    "company_name": "skorus",
+    "website": "skorus.ru"
+  }
+}

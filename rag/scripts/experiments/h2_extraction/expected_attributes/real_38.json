@@ -1,0 +1,12 @@
+{
+  "material_id": "real_38",
+  "format": "txt",
+  "category": "confectionery",
+  "source_url": "https://sovetreklama.org/2025/02/reklama-priznana-nenadlezhashhej-sushhestvennaja-informacija-byla-ukazana-nechitaemym-shriftom/",
+  "expected_attributes": {
+    "object_name": "марципан",
+    "company_name": "Поматти",
+    "company_address": "Калининград",
+    "website": "pomatti.ru"
+  }
+}

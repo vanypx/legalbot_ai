@@ -1,0 +1,12 @@
+{
+  "material_id": "real_42",
+  "format": "pdf",
+  "category": "credit_card",
+  "source_url": "https://sovetreklama.org/2026/04/v-reklame-ne-byl-ukazan-konkretnyj-kriterij-po-kotoromu-osushhestvljaetsja-sravnenie/",
+  "expected_attributes": {
+    "object_name": "Детская карта",
+    "company_name": "Альфа-Банк",
+    "license_number": "1326",
+    "website": "alfabank.ru"
+  }
+}

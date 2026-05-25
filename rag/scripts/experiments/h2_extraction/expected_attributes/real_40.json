@@ -1,0 +1,12 @@
+{
+  "material_id": "real_40",
+  "format": "txt",
+  "category": "memorial_services",
+  "source_url": "https://sovetreklama.org/2024/06/v-reklame-so-slovami-luchshij-i-samyj-nadjozhnyj-otsutstvovalo-obektivnoe-podtverzhdenie-jetoj-informacii/",
+  "expected_attributes": {
+    "object_name": "памятники",
+    "company_name": "Южноуральская мастерская камня",
+    "company_address": "Челябинск",
+    "website": "yu-master-kamnya.ru"
+  }
+}

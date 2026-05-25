@@ -1,0 +1,12 @@
+{
+  "material_id": "real_41",
+  "format": "pdf",
+  "category": "med_services",
+  "source_url": "https://sovetreklama.org/2026/04/v-reklame-ne-byl-ukazan-konkretnyj-kriterij-po-kotoromu-osushhestvljaetsja-sravnenie/",
+  "expected_attributes": {
+    "object_name": "Клиника",
+    "company_name": "Триведа",
+    "company_address": "Киров",
+    "website": "triveda-clinic.ru"
+  }
+}

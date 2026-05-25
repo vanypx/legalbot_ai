@@ -1,0 +1,12 @@
+{
+  "material_id": "real_31",
+  "format": "pdf",
+  "category": "business_account",
+  "source_url": "https://sovetreklama.org/2024/10/v-reklame-otsutstvovala-informacija-o-sushhestvennyh-uslovijah-finansovoj-usl",
+  "expected_attributes": {
+    "object_name": "расчётный счёт",
+    "company_name": "Альфа-Банк",
+    "license_number": "1326",
+    "website": "alfabank.ru"
+  }
+}

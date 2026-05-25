@@ -1,31 +1,31 @@
 {
-  "n": 30,
+  "n": 60,
   "success_rate": 1.0,
-  "preservation_rate": 0.9472,
+  "preservation_rate": 0.9544,
   "threshold_success": 0.9,
   "threshold_preservation": 0.85,
   "h0_rejected": true,
   "per_format": {
     "pdf": {
-      "n": 10,
+      "n": 20,
       "success_rate": 1.0,
-      "preservation_rate": 0.8917
+      "preservation_rate": 0.9458
     },
     "docx": {
-      "n": 10,
+      "n": 20,
       "success_rate": 1.0,
-      "preservation_rate": 1.0
+      "preservation_rate": 0.9875
     },
     "txt": {
-      "n": 10,
+      "n": 20,
       "success_rate": 1.0,
-      "preservation_rate": 0.95
+      "preservation_rate": 0.93
     }
   },
   "env_snapshot": {
-    "commit_hash": "b904d4e",
-    "python_version": "Python 3.13.0",
-    "corpus_size": 30,
-    "finished_at": "2026-05-10T21:01:34"
+    "commit_hash": "ca504cc",
+    "python_version": "Python 3.13.2",
+    "corpus_size": 60,
+    "finished_at": "2026-05-25T00:24:03"
   }
 }

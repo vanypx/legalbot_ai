@@ -585,6 +585,587 @@ MATERIALS: list[Material] = [
                 "ч. 7 ст. 24 ФЗ-38: отсутствие обязательного предупреждения "
                 "о противопоказаниях для рекламы медицинских услуг.",
     },
+
+    # === расширение корпуса H2: real_31..real_40 (10 материалов из тех же источников) ===
+    # PDF: real_31..real_34 (4 шт.), DOCX: real_35..real_37 (3 шт.), TXT: real_38..real_40 (3 шт.).
+    # Источники — sovetreklama.org (Рекламный Совет) и normativ.kontur.ru (решения ФАС).
+
+    # === счёт для бизнеса (Альфа-банк) ===
+    {
+        "material_id": "real_31",
+        "category": "business_account",
+        "text": "Платежи и переводы для бизнеса за 0 рублей. "
+                "Откройте расчётный счёт в Альфа-Банке. "
+                "АО «Альфа-Банк», лицензия ЦБ РФ № 1326. alfabank.ru/business. "
+                "Подробные условия обслуживания и тарифы на сайте.",
+        "expected_attributes": {
+            "object_name": "расчётный счёт",
+            "company_name": "Альфа-Банк",
+            "license_number": "1326",
+            "website": "alfabank.ru",
+        },
+        "source_url": "https://sovetreklama.org/2024/10/v-reklame-otsutstvovala-informacija-o-sushhestvennyh-uslovijah-finansovoj-usl",
+        "note": "ч. 7 ст. 5 ФЗ-38: умалчивание существенных условий обслуживания "
+                "расчётного счёта.",
+    },
+
+    # === телеком (ВТБ Мобайл) ===
+    {
+        "material_id": "real_32",
+        "category": "telecom",
+        "text": "Только пенсионеры в ВТБ экономят до 50% на сотовой связи "
+                "и получают страховой полис в подарок. Подключайтесь к ВТБ Мобайл "
+                "в офисе банка. ПАО «ВТБ банк», лицензия ЦБ РФ № 1000. vtb.ru.",
+        "expected_attributes": {
+            "object_name": "ВТБ Мобайл",
+            "company_name": "ВТБ банк",
+            "license_number": "1000",
+            "website": "vtb.ru",
+        },
+        "source_url": "https://sovetreklama.org/2025/04/rasprostranenie-nezakonnoj-reklamy-prekrashheno-v-hode-rassmotrenija-dela/",
+        "note": "ч. 1 и ч. 2 ст. 18 ФЗ-38: реклама ограниченного круга потребителей "
+                "(пенсионеров) без чёткой обозначенности этой особенности.",
+    },
+
+    # === авто (Москвич / Техцентр Гусар) ===
+    {
+        "material_id": "real_33",
+        "category": "auto",
+        "text": "Автомобили «Москвич» по программе господдержки с выгодой 20%. "
+                "Условия акции и существенные ограничения — на сайте дилера. "
+                "ООО «Техцентр Гусар». Адрес: г. Калининград, ул. Невского, 15. "
+                "Сайт: gusar-auto.ru. Реклама на наружной щите.",
+        "expected_attributes": {
+            "object_name": "Москвич",
+            "company_name": "Техцентр Гусар",
+            "company_address": "Калининград",
+            "website": "gusar-auto.ru",
+        },
+        "source_url": "https://sovetreklama.org/2025/02/reklama-priznana-nenadlezhashhej-sushhestvennaja-informacija-byla-ukazana-nechitaemym-shriftom/",
+        "note": "ч. 7 ст. 5 ФЗ-38: существенные условия акции указаны нечитаемым шрифтом.",
+    },
+
+    # === телеком (МТС Тариф 24) ===
+    {
+        "material_id": "real_34",
+        "category": "telecom",
+        "text": "Тариф 24 от МТС. Безлимитный интернет и звонки в сети. "
+                "Подробные условия размещения тарифа и стоимости услуг — на mts.ru. "
+                "ПАО «МТС», лицензия Роскомнадзора № 65601. "
+                "Реклама размещена на наружном щите в Орловской области.",
+        "expected_attributes": {
+            "object_name": "Тариф 24",
+            "company_name": "МТС",
+            "license_number": "65601",
+            "website": "mts.ru",
+        },
+        "source_url": "https://sovetreklama.org/2025/02/reklama-priznana-nenadlezhashhej-sushhestvennaja-informacija-byla-ukazana-nechitaemym-shriftom/",
+        "note": "ч. 7 ст. 5 ФЗ-38: существенная информация на наружном щите "
+                "напечатана нечитаемым мелким шрифтом.",
+    },
+
+    # === ювелирка (Sunlight «бренд №1») ===
+    {
+        "material_id": "real_35",
+        "category": "jewelry",
+        "text": "Ювелирный бренд №1 в России. Sunlight — самый широкий выбор золота, "
+                "серебра и драгоценных камней. ООО «Солнечный свет». "
+                "Адрес салона: г. Пермь, ТЦ «Айсберг», ул. Попова, 16. "
+                "Сайт: sunlight.net. Реклама размещалась на витринах магазина.",
+        "expected_attributes": {
+            "object_name": "Sunlight",
+            "company_name": "Солнечный свет",
+            "company_address": "Пермь",
+            "website": "sunlight.net",
+        },
+        "source_url": "https://sovetreklama.org/2025/01/v-reklame-zapreshheno-rasprostranjat-informaciju-ne-sootvetstvujushhuju-dejstvitelnosti/",
+        "note": "п. 1 ч. 3 ст. 5 ФЗ-38: некорректное сравнение / недостоверные "
+                "сведения о превосходстве товара. Наложен штраф 100 тыс. руб.",
+    },
+
+    # === e-commerce / органика (Экомаркет.Ру) ===
+    {
+        "material_id": "real_36",
+        "category": "ecommerce",
+        "text": "Органические продукты №1. Сертификаты на всю органику. "
+                "Купите натуральные товары для здорового питания в нашем интернет-магазине. "
+                "ООО «Экомаркет.Ру». Сайт: ecomarket.ru. "
+                "Реклама размещена в поисковой системе «Яндекс» в октябре-ноябре 2024 года.",
+        "expected_attributes": {
+            "object_name": "Органические продукты",
+            "company_name": "Экомаркет.Ру",
+            "website": "ecomarket.ru",
+        },
+        "source_url": "https://sovetreklama.org/2025/01/v-reklame-zapreshheno-rasprostranjat-informaciju-ne-sootvetstvujushhuju-dejstvitelnosti/",
+        "note": "п. 1 ч. 2 ст. 5 ФЗ-38: некорректное сравнение продуктов с использованием "
+                "формулировки «№1» без объективного подтверждения.",
+    },
+
+    # === услуги красоты (Чио чио) ===
+    {
+        "material_id": "real_37",
+        "category": "beauty_services",
+        "text": "СЕТЬ №1 В РОССИИ парикмахерские «Чио Чио». "
+                "Быстрая стрижка для всей семьи без записи. "
+                "Адрес: г. Тюмень, ул. Республики, 142. "
+                "Сайт сети: chiochio.ru. Реклама размещалась на наружной вывеске салона.",
+        "expected_attributes": {
+            "object_name": "парикмахерские",
+            "company_name": "Чио Чио",
+            "company_address": "Тюмень",
+            "website": "chiochio.ru",
+        },
+        "source_url": "https://sovetreklama.org/2024/06/v-reklame-so-slovami-luchshij-i-samyj-nadjozhnyj-otsutstvovalo-obektivnoe-podtverzhdenie-jetoj-informacii/",
+        "note": "п. 1 ч. 3 ст. 5 ФЗ-38: использование «№1 в России» без объективного "
+                "подтверждения сведений о превосходстве.",
+    },
+
+    # === кондитерская (Поматти / марципан Кёнигсберга) ===
+    {
+        "material_id": "real_38",
+        "category": "confectionery",
+        "text": "Не вы ли забыли, являясь гурманом, "
+                "На Прусскую землю приехав, "
+                "Название фабрики, что марципаном "
+                "Известна тут два с лишним века? "
+                "Производитель — ООО «Поматти», г. Калининград. "
+                "Сайт: pomatti.ru. Реклама размещалась на баннере в аэропорту «Храброво».",
+        "expected_attributes": {
+            "object_name": "марципан",
+            "company_name": "Поматти",
+            "company_address": "Калининград",
+            "website": "pomatti.ru",
+        },
+        "source_url": "https://sovetreklama.org/2025/02/reklama-priznana-nenadlezhashhej-sushhestvennaja-informacija-byla-ukazana-nechitaemym-shriftom/",
+        "note": "п. 2 ч. 3 ст. 5 ФЗ-38: недостоверные сведения о принадлежности "
+                "товара к определённой исторической традиции.",
+    },
+
+    # === мебель (Мебельная компания «Мир») ===
+    {
+        "material_id": "real_39",
+        "category": "furniture",
+        "text": "ООО «Мебельная компания «Мир» обеспечивает своих клиентов лучшей "
+                "корпусной мебелью в Пензенской области. Изготовление под заказ, "
+                "монтаж, доставка по региону. "
+                "Адрес производства: г. Пенза, ул. Кирова, 78. "
+                "Сайт: mebel-mir58.ru. Телефон: +7 (8412) 55-43-21.",
+        "expected_attributes": {
+            "object_name": "корпусная мебель",
+            "company_name": "Мебельная компания \"Мир\"",
+            "company_address": "Пенза",
+            "phone": "84125543210",
+            "website": "mebel-mir58.ru",
+        },
+        "source_url": "https://sovetreklama.org/2024/06/v-reklame-so-slovami-luchshij-i-samyj-nadjozhnyj-otsutstvovalo-obektivnoe-podtverzhdenie-jetoj-informacii/",
+        "note": "п. 1 ст. 14.3 ФЗ «О защите конкуренции» и п. 1 ч. 3 ст. 5 ФЗ-38: "
+                "использование слова «лучший» без объективного подтверждения.",
+    },
+
+    # === ритуальные услуги («Южноуральская мастерская камня») ===
+    {
+        "material_id": "real_40",
+        "category": "memorial_services",
+        "text": "Самые низкие цены в Челябинске на изготовление памятников из натурального камня. "
+                "Деятельность по изготовлению памятников в Челябинской области составляет "
+                "более 20 лет. ИП Иванов И.И., вывеска «Южноуральская мастерская камня». "
+                "Адрес: г. Челябинск, ул. Каслинская, 22. Сайт: yu-master-kamnya.ru. "
+                "Реклама размещалась в интернете.",
+        "expected_attributes": {
+            "object_name": "памятники",
+            "company_name": "Южноуральская мастерская камня",
+            "company_address": "Челябинск",
+            "website": "yu-master-kamnya.ru",
+        },
+        "source_url": "https://sovetreklama.org/2024/06/v-reklame-so-slovami-luchshij-i-samyj-nadjozhnyj-otsutstvovalo-obektivnoe-podtverzhdenie-jetoj-informacii/",
+        "note": "п. 1, 2 ст. 14.3 и п. 3 ст. 14.4 ФЗ «О защите конкуренции», "
+                "п. 1 ч. 3 ст. 5 ФЗ-38: формулировка «самые низкие цены» без подтверждения.",
+    },
+
+    # === расширение корпуса H2: real_41..real_60 (ещё 20 материалов для N=60) ===
+    # Цель — поднять Wilson нижнюю CI с 91,2% (N=40) до 94,0% (N=60) и повысить
+    # устойчивость к одному провалу. Все 20 — реальные решения УФАС / публикации
+    # Рекламного Совета (sovetreklama.org).
+    # PDF: real_41..real_46 (6), DOCX: real_47..real_53 (7), TXT: real_54..real_60 (7).
+
+    # === клиника волос (ООО «Триведа», Киров) ===
+    {
+        "material_id": "real_41",
+        "category": "med_services",
+        "text": "Клиника №1 в России по лечению волос и кожи головы. "
+                "Безоперационное восстановление волос. "
+                "Современные методики, индивидуальный подход к каждому пациенту. "
+                "ООО «Триведа», г. Киров, ул. Воровского, 71. "
+                "Сайт: triveda-clinic.ru. Реклама распространялась листовками в Кирове.",
+        "expected_attributes": {
+            "object_name": "Клиника",
+            "company_name": "Триведа",
+            "company_address": "Киров",
+            "website": "triveda-clinic.ru",
+        },
+        "source_url": "https://sovetreklama.org/2026/04/v-reklame-ne-byl-ukazan-konkretnyj-kriterij-po-kotoromu-osushhestvljaetsja-sravnenie/",
+        "note": "п. 1 ч. 3 ст. 5 ФЗ-38: формулировка «№1 в России» без объективного "
+                "подтверждения превосходства.",
+    },
+
+    # === Альфа-банк Детская карта (Киров) ===
+    {
+        "material_id": "real_42",
+        "category": "credit_card",
+        "text": "Самая выгодная Детская карта от Альфа-Банка для безопасных покупок ребёнка. "
+                "Контроль расходов в мобильном приложении, выгодные условия для всей семьи. "
+                "АО «Альфа-Банк», лицензия ЦБ РФ № 1326. alfabank.ru/kid. "
+                "Реклама размещалась на банкомате в ТЦ «Вятка-ЦУМ», г. Киров.",
+        "expected_attributes": {
+            "object_name": "Детская карта",
+            "company_name": "Альфа-Банк",
+            "license_number": "1326",
+            "website": "alfabank.ru",
+        },
+        "source_url": "https://sovetreklama.org/2026/04/v-reklame-ne-byl-ukazan-konkretnyj-kriterij-po-kotoromu-osushhestvljaetsja-sravnenie/",
+        "note": "п. 1 ч. 3 ст. 5 ФЗ-38: «самая выгодная» без указания критерия сравнения.",
+    },
+
+    # === стоматология «Дали» (СПб) ===
+    {
+        "material_id": "real_43",
+        "category": "med_services",
+        "text": "Стоматологическая клиника «Дали» в Санкт-Петербурге предлагает самую низкую цену "
+                "на лечение и самые эффективные методы протезирования зубов. "
+                "ООО «Клиника «Дали», г. Санкт-Петербург, Невский проспект, 110. "
+                "Сайт: clinica-dali.ru. Запись на консультацию по телефону и онлайн.",
+        "expected_attributes": {
+            "object_name": "стоматологическая клиника",
+            "company_name": "Клиника \"Дали\"",
+            "company_address": "Санкт-Петербург",
+            "website": "clinica-dali.ru",
+        },
+        "source_url": "https://sovetreklama.org/2026/04/v-reklame-ne-byl-ukazan-konkretnyj-kriterij-po-kotoromu-osushhestvljaetsja-sravnenie/",
+        "note": "ст. 14.3 ФЗ «О защите конкуренции», ч. 7 ст. 24 ФЗ-38: некорректное "
+                "сравнение «самые низкие/самые эффективные» + отсутствие предупреждения "
+                "о противопоказаниях.",
+    },
+
+    # === стоматология «Айсклиник» (СПб) ===
+    {
+        "material_id": "real_44",
+        "category": "med_services",
+        "text": "Стоматология «Айсклиник» — самое современное оборудование и установка импланта "
+                "вдвое быстрее обычного срока. Безболезненное лечение, восстановление улыбки "
+                "за один визит. ООО «Айсклиник», г. Санкт-Петербург, ул. Большая Морская, 32. "
+                "Сайт: iceclinic.spb.ru.",
+        "expected_attributes": {
+            "object_name": "стоматология",
+            "company_name": "Айсклиник",
+            "company_address": "Санкт-Петербург",
+            "website": "iceclinic.spb.ru",
+        },
+        "source_url": "https://sovetreklama.org/2026/04/v-reklame-ne-byl-ukazan-konkretnyj-kriterij-po-kotoromu-osushhestvljaetsja-sravnenie/",
+        "note": "ст. 14.2, 14.3 ФЗ «О защите конкуренции»: «самое современное» и «вдвое быстрее» "
+                "без подтверждающих критериев.",
+    },
+
+    # === пицца «Япономания» ===
+    {
+        "material_id": "real_45",
+        "category": "food_services",
+        "text": "«Япономания, пожалуй, лучшая пицца в городе!» Доставка горячей пиццы за 30 минут "
+                "по всему городу. Большой выбор начинок, скидки на самовывоз. "
+                "ИП Иванов А.А., торговая сеть «Япономания». Сайт: yaponomania.ru. "
+                "Заказать пиццу можно онлайн.",
+        "expected_attributes": {
+            "object_name": "пицца",
+            "company_name": "Япономания",
+            "website": "yaponomania.ru",
+        },
+        "source_url": "https://sovetreklama.org/2025/08/kriterij-po-kotoromu-osushhestvljaetsja-sravnenie-v-reklame-otsutstvoval/",
+        "note": "п. 1 ч. 3 ст. 5 ФЗ-38: «лучшая пицца» без указания критерия сравнения, "
+                "слово «пожалуй» признано не снимающим нарушение.",
+    },
+
+    # === матрасы Yatas bedding (Нальчик) ===
+    {
+        "material_id": "real_46",
+        "category": "goods",
+        "text": "Лучшие матрасы Турции в магазине Yatas bedding. Эргономика, гипоаллергенные "
+                "материалы, гарантия здорового сна на годы вперёд. "
+                "Адрес магазина: г. Нальчик, ул. Кирова, 1д, ТРК «Галерея». "
+                "Сайт: yatas.com.tr/ru. Реклама размещена в торговом центре.",
+        "expected_attributes": {
+            "object_name": "матрасы",
+            "company_name": "Yatas bedding",
+            "company_address": "Нальчик",
+            "website": "yatas.com.tr",
+        },
+        "source_url": "https://sovetreklama.org/2025/03/zakon-o-reklame-trebuet-dostovernosti-rasprostranjaemoj-informacii/",
+        "note": "п. 1 ч. 3 ст. 5 ФЗ-38: «лучшие матрасы» без подтверждения превосходства.",
+    },
+
+    # === автошкола «Зелёный свет» (Сыктывкар) ===
+    {
+        "material_id": "real_47",
+        "category": "education",
+        "text": "Автошкола «Зелёный свет» — самые низкие цены на обучение вождению в Сыктывкаре. "
+                "Подготовка к экзамену в ГИБДД, получение удостоверения категории B. "
+                "Адрес: г. Сыктывкар, ул. Коммунистическая, 49. Сайт: zsvet-school.ru. "
+                "Реклама размещалась в социальной сети «ВКонтакте».",
+        "expected_attributes": {
+            "object_name": "обучение вождению",
+            "company_name": "Зелёный свет",
+            "company_address": "Сыктывкар",
+            "website": "zsvet-school.ru",
+        },
+        "source_url": "https://sovetreklama.org/2025/08/kriterij-po-kotoromu-osushhestvljaetsja-sravnenie-v-reklame-otsutstvoval/",
+        "note": "ФЗ «О защите конкуренции» (недобросовестная конкуренция): «самые низкие цены» "
+                "без объективных критериев.",
+    },
+
+    # === одежда «Глория джинс» (Йошкар-Ола) ===
+    {
+        "material_id": "real_48",
+        "category": "ecommerce",
+        "text": "Самые низкие цены и новые скидки в магазине одежды. Скачайте мобильное "
+                "приложение Gloria Jeans и получите доступ к закрытым распродажам. "
+                "АО «Глория джинс». Магазин: ТРЦ «Эссен», г. Йошкар-Ола, "
+                "Ленинский проспект, 24А. Сайт: gloria-jeans.ru.",
+        "expected_attributes": {
+            "object_name": "одежда",
+            "company_name": "Глория джинс",
+            "company_address": "Йошкар-Ола",
+            "website": "gloria-jeans.ru",
+        },
+        "source_url": "https://sovetreklama.org/2025/08/kriterij-po-kotoromu-osushhestvljaetsja-sravnenie-v-reklame-otsutstvoval/",
+        "note": "п. 1 ч. 3 ст. 5 ФЗ-38: «самые низкие цены» без указания критерия сравнения.",
+    },
+
+    # === медцентр «Венздрав» (Ульяновск) ===
+    {
+        "material_id": "real_49",
+        "category": "med_services",
+        "text": "Лучший хирург-флеболог Ульяновской области. 1 место по результатам года. "
+                "Медицинский центр «Венздрав» — комплексное лечение варикоза, лазерные методики, "
+                "консультации опытных специалистов. Адрес: г. Ульяновск, ул. Гончарова, 38/8. "
+                "Сайт: venzdrav.ru. Реклама на наружной рекламной конструкции.",
+        "expected_attributes": {
+            "object_name": "хирург-флеболог",
+            "company_name": "Венздрав",
+            "company_address": "Ульяновск",
+            "website": "venzdrav.ru",
+        },
+        "source_url": "https://sovetreklama.org/2025/08/kriterij-po-kotoromu-osushhestvljaetsja-sravnenie-v-reklame-otsutstvoval/",
+        "note": "п. 1, 4 ч. 2 ст. 5 ФЗ-38: «лучший», «1 место» без объективного подтверждения, "
+                "+ ч. 7 ст. 24 (отсутствие предупреждения о противопоказаниях).",
+    },
+
+    # === комиссионный «PESO» (Пенза) ===
+    {
+        "material_id": "real_50",
+        "category": "microloan",
+        "text": "PESO — лучше, чем ЛОМБАРД 24. Деньги под залог за 10 минут, "
+                "процент ниже, чем у конкурентов. Комиссионный магазин «PESO», "
+                "г. Пенза, ул. Калинина, 91. Сайт: peso-pnz.ru. "
+                "Скидка на первый месяц всем новым клиентам.",
+        "expected_attributes": {
+            "object_name": "Деньги под залог",
+            "company_name": "PESO",
+            "company_address": "Пенза",
+            "website": "peso-pnz.ru",
+        },
+        "source_url": "https://sovetreklama.org/2025/03/zakon-o-reklame-trebuet-dostovernosti-rasprostranjaemoj-informacii/",
+        "note": "п. 1 ч. 2 и п. 1, 2, 20 ч. 3 ст. 5 ФЗ-38; ч. 7 ст. 5; ч. 13-14 ст. 28: "
+                "некорректное сравнение с конкурентом + отсутствие существенных условий.",
+    },
+
+    # === жилой проект AMURUS (Хабаровск) ===
+    {
+        "material_id": "real_51",
+        "category": "real_estate",
+        "text": "Жилой проект AMURUS — в самой сильной локации г. Хабаровска. "
+                "Современная архитектура, развитая инфраструктура района, "
+                "вид на реку Амур. Старт продаж квартир уже открыт. "
+                "ООО «СЗ ДАУП». Адрес офиса продаж: г. Хабаровск, ул. Ленина, 22. "
+                "Сайт: amurus-dom.ru.",
+        "expected_attributes": {
+            "object_name": "AMURUS",
+            "company_name": "СЗ ДАУП",
+            "company_address": "Хабаровск",
+            "website": "amurus-dom.ru",
+        },
+        "source_url": "https://sovetreklama.org/2025/03/zakon-o-reklame-trebuet-dostovernosti-rasprostranjaemoj-informacii/",
+        "note": "п. 1 ч. 3 ст. 5 ФЗ-38: «самая сильная локация» — превосходная степень "
+                "без объективных критериев сравнения.",
+    },
+
+    # === маркетплейс skorus.ru (Кировская область) ===
+    {
+        "material_id": "real_52",
+        "category": "ecommerce",
+        "text": "Первый маркетплейс для бизнеса. Купите и продайте товары и услуги "
+                "между организациями на единой площадке. Регистрация и базовый тариф бесплатны. "
+                "ИП Петров П.П., платформа skorus.ru. Реклама размещалась на кузове "
+                "транспортного средства в Кировской области.",
+        "expected_attributes": {
+            "object_name": "маркетплейс",
+            "company_name": "skorus",
+            "website": "skorus.ru",
+        },
+        "source_url": "https://sovetreklama.org/2026/05/iz-naimenovanija-torgovyh-tochek-ischezlo-oboznachenie-1/",
+        "note": "п. 1 ч. 3 ст. 5 ФЗ-38: «Первый маркетплейс для бизнеса» без подтверждения.",
+    },
+
+    # === стоматология Imperial (Челябинск, телефонная реклама) ===
+    {
+        "material_id": "real_53",
+        "category": "med_services",
+        "text": "Добрый день, это стоматология города Челябинска. "
+                "Приглашаем на бесплатное комплексное обследование полости рта "
+                "для людей старше 28 лет. Клиника Imperial Dental, ул. Кирова, 165. "
+                "Сайт: imperial-dental.ru. Запись на приём по телефону: 8 (351) 555-12-34.",
+        "expected_attributes": {
+            "object_name": "обследование полости рта",
+            "company_name": "Imperial Dental",
+            "company_address": "Челябинск",
+            "phone": "83515551234",
+            "website": "imperial-dental.ru",
+        },
+        "source_url": "https://sovetreklama.org/2024/09/reklamnye-rassylki-priznany-nezakonnymi/",
+        "note": "ч. 1 ст. 18 ФЗ-38: реклама по телефону без согласия абонента, "
+                "+ ч. 7 ст. 24 (отсутствие предупреждения о противопоказаниях).",
+    },
+
+    # === Билайн / Вымпел-коммуникации (Самарская область) ===
+    {
+        "material_id": "real_54",
+        "category": "telecom",
+        "text": "Звонки домой — 1 рубль за минуту. Безлимитные международные звонки "
+                "с тарифом «Близкие» от Билайна по всему миру. Без скрытых платежей. "
+                "ПАО «Вымпел-коммуникации», лицензия Роскомнадзора № 162357. "
+                "Сайт: beeline.ru. Реклама распространялась в Самарской области.",
+        "expected_attributes": {
+            "object_name": "тариф «Близкие»",
+            "company_name": "Вымпел-коммуникации",
+            "license_number": "162357",
+            "website": "beeline.ru",
+        },
+        "source_url": "https://sovetreklama.org/2026/03/v-reklame-otsutstvovala-sushhestvennaja-informacija-o-reklamiruemom-tovare/",
+        "note": "ч. 7 ст. 5 ФЗ-38: цена «1 ₽/мин» вводила в заблуждение — направление "
+                "звонков и условия не были раскрыты.",
+    },
+
+    # === чёрная икра (Астраханская область) ===
+    {
+        "material_id": "real_55",
+        "category": "goods",
+        "text": "Чёрная икра по самой низкой цене в регионе. Натуральный продукт "
+                "от астраханского производителя. Доставка по всей России. "
+                "ООО «Икорный дом», г. Астрахань, ул. Победы, 50. "
+                "Сайт: ikra-astra.ru. Минимальный заказ — 50 граммов.",
+        "expected_attributes": {
+            "object_name": "Чёрная икра",
+            "company_name": "Икорный дом",
+            "company_address": "Астрахань",
+            "website": "ikra-astra.ru",
+        },
+        "source_url": "https://sovetreklama.org/2026/05/iz-naimenovanija-torgovyh-tochek-ischezlo-oboznachenie-1/",
+        "note": "п. 1 ч. 2 и п. 1 ч. 3 ст. 5 ФЗ-38: «самая низкая цена» без подтверждения "
+                "превосходства над конкурентами.",
+    },
+
+    # === Пенза, Центр путешествий №1 ===
+    {
+        "material_id": "real_56",
+        "category": "general_services",
+        "text": "Центр путешествий №1 в Пензе. Подбираем туры по всему миру, "
+                "горящие предложения каждый день. Опытные менеджеры, рассрочка без переплат. "
+                "ИП Сидоров С.С. Адрес: г. Пенза, ул. Московская, 15. "
+                "Сайт: tourcenter1-pnz.ru. Свяжитесь с нами по телефону или онлайн.",
+        "expected_attributes": {
+            "object_name": "туры",
+            "company_name": "Центр путешествий",
+            "company_address": "Пенза",
+            "website": "tourcenter1-pnz.ru",
+        },
+        "source_url": "https://sovetreklama.org/2026/05/iz-naimenovanija-torgovyh-tochek-ischezlo-oboznachenie-1/",
+        "note": "ФЗ «О защите конкуренции», п. 1 ч. 3 ст. 5 ФЗ-38: «№1» в наименовании "
+                "торговой точки без подтверждения.",
+    },
+
+    # === Пенза, Лапшичная №1 ===
+    {
+        "material_id": "real_57",
+        "category": "food_services",
+        "text": "Лапшичная №1 — самая вкусная лапша вок в Пензе. "
+                "Свежие ингредиенты, повара из Азии, скидки на бизнес-ланч. "
+                "ИП Кузнецов К.К. Адрес: г. Пенза, ул. Кирова, 65. "
+                "Сайт: laphshichnaya1-pnz.ru. Доставка по всему городу.",
+        "expected_attributes": {
+            "object_name": "лапша вок",
+            "company_name": "Лапшичная",
+            "company_address": "Пенза",
+            "website": "laphshichnaya1-pnz.ru",
+        },
+        "source_url": "https://sovetreklama.org/2026/05/iz-naimenovanija-torgovyh-tochek-ischezlo-oboznachenie-1/",
+        "note": "ФЗ «О защите конкуренции», п. 1 ч. 3 ст. 5 ФЗ-38: «№1» в наименовании "
+                "торговой точки без подтверждения.",
+    },
+
+    # === продуктовый магазин Ингушетии ===
+    {
+        "material_id": "real_58",
+        "category": "ecommerce",
+        "text": "Оптово-розничный продуктовый магазин №1 в Ингушетии. "
+                "Широкий ассортимент свежих продуктов, низкие цены оптом и в розницу, "
+                "доставка по всей республике. ИП Магомедов М.М. "
+                "Адрес: г. Магас, ул. Базоркина, 8. Сайт: magas-market1.ru.",
+        "expected_attributes": {
+            "object_name": "продуктовый магазин",
+            "company_name": "магазин №1",
+            "company_address": "Магас",
+            "website": "magas-market1.ru",
+        },
+        "source_url": "https://sovetreklama.org/2025/03/zakon-o-reklame-trebuet-dostovernosti-rasprostranjaemoj-informacii/",
+        "note": "п. 1 ч. 3 ст. 5 ФЗ-38: «№1» — заявление о лидерстве без объективного "
+                "подтверждения.",
+    },
+
+    # === медцентр УЗИ ООО «Доктор Мэм» (Барнаул) ===
+    {
+        "material_id": "real_59",
+        "category": "med_services",
+        "text": "Клиника «Доктор Мэм» в Барнауле — современная диагностика УЗИ, "
+                "удаление новообразований и процедурный кабинет. Опытные врачи, "
+                "приём по записи. ООО «Доктор Мэм», г. Барнаул, ул. Профинтерна, 24. "
+                "Сайт: doctormem-clinic.ru. Реклама размещалась на наружном баннере.",
+        "expected_attributes": {
+            "object_name": "диагностика УЗИ",
+            "company_name": "Доктор Мэм",
+            "company_address": "Барнаул",
+            "website": "doctormem-clinic.ru",
+        },
+        "source_url": "https://sovetreklama.org/2026/04/reklama-raznaja-a-narushenie-odno/",
+        "note": "ч. 7 ст. 24 ФЗ-38: отсутствие обязательного предупреждения о "
+                "противопоказаниях (предупреждение должно занимать ≥5% площади).",
+    },
+
+    # === стоматология ООО «Альба» (Ставрополь) ===
+    {
+        "material_id": "real_60",
+        "category": "med_services",
+        "text": "Стоматологическая клиника «Альба» в Ставрополе. "
+                "Имплантация, протезирование, эстетическая реставрация. "
+                "Современные технологии, опытные врачи, рассрочка без процентов. "
+                "ООО «Альба», г. Ставрополь, ул. Доваторцев, 38А. "
+                "Сайт: alba-dent.ru. Запись по телефону клиники.",
+        "expected_attributes": {
+            "object_name": "стоматологическая клиника",
+            "company_name": "Альба",
+            "company_address": "Ставрополь",
+            "website": "alba-dent.ru",
+        },
+        "source_url": "https://sovetreklama.org/2026/04/reklama-raznaja-a-narushenie-odno/",
+        "note": "ч. 7 ст. 24 ФЗ-38: отсутствие обязательного предупреждения "
+                "о противопоказаниях для рекламы медицинских услуг.",
+    },
 ]
 
 

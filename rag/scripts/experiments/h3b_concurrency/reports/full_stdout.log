@@ -1,0 +1,177 @@
+=== H3b concurrency load test ===
+Mode: full
+Materials: 25 files
+Concurrency levels: [1, 2, 5, 10, 20]
+Total expected requests: 125
+Base URL: http://localhost:8000
+Endpoint: /analyze/stream
+Output: /private/tmp/legalbot_vkr_h2/rag/scripts/experiments/h3b_concurrency/reports/runs.jsonl
+
+→ Health-check...
+  status=200 body={"status":"ok","documents":4,"chunks":1524}
+
+=== Concurrency = 1 ===
+  → warm-up (1 req)...
+/private/tmp/legalbot_vkr_h2/rag/scripts/experiments/h3b_concurrency/load_test.py:138: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  "finished_at": datetime.utcnow().isoformat() + "Z",
+  → main run (25 reqs at c=1)...
+    [  1/25] real_01.pdf    total=12.5s ttfr=10.8s  risks=1 ✓
+    [  2/25] real_05.pdf    total=17.4s ttfr=16.4s  risks=1 ✓
+    [  3/25] real_09.pdf    total=25.6s ttfr=24.0s  risks=1 ✓
+    [  4/25] real_11.docx   total=17.5s ttfr=—      risks=0 ✓
+    [  5/25] real_15.docx   total=22.7s ttfr=20.3s  risks=1 ✓
+    [  6/25] real_17.docx   total=8.1s ttfr=5.5s   risks=2 ✓
+    [  7/25] real_19.docx   total=19.1s ttfr=17.6s  risks=1 ✓
+    [  8/25] real_21.txt    total=30.1s ttfr=30.1s  risks=1 ✓
+    [  9/25] real_24.txt    total=17.4s ttfr=16.8s  risks=1 ✓
+    [ 10/25] real_27.txt    total=24.6s ttfr=23.1s  risks=1 ✓
+    [ 11/25] real_29.txt    total=24.1s ttfr=22.3s  risks=1 ✓
+    [ 12/25] real_31.pdf    total=22.9s ttfr=19.6s  risks=1 ✓
+    [ 13/25] real_33.pdf    total=24.6s ttfr=23.4s  risks=1 ✓
+    [ 14/25] real_35.docx   total=35.0s ttfr=30.8s  risks=2 ✓
+    [ 15/25] real_39.txt    total=17.1s ttfr=16.8s  risks=1 ✓
+    [ 16/25] real_41.pdf    total=25.7s ttfr=25.7s  risks=1 ✓
+    [ 17/25] real_44.pdf    total=41.1s ttfr=41.1s  risks=2 ✓
+    [ 18/25] real_45.pdf    total=21.7s ttfr=21.3s  risks=1 ✓
+    [ 19/25] real_46.pdf    total=22.7s ttfr=21.2s  risks=2 ✓
+    [ 20/25] real_47.docx   total=14.7s ttfr=13.6s  risks=1 ✓
+    [ 21/25] real_49.docx   total=22.5s ttfr=20.2s  risks=2 ✓
+    [ 22/25] real_51.docx   total=13.1s ttfr=11.2s  risks=1 ✓
+    [ 23/25] real_54.txt    total=21.8s ttfr=19.6s  risks=1 ✓
+    [ 24/25] real_56.txt    total=15.2s ttfr=13.9s  risks=1 ✓
+    [ 25/25] real_60.txt    total=32.8s ttfr=32.8s  risks=2 ✓
+  → wall_time=549.9s
+  ↳ summary: success=25/25, errors=—, p50=22.5s, p95=35.0s
+  → sleep 10.0s between points...
+
+=== Concurrency = 2 ===
+  → warm-up (1 req)...
+  → main run (25 reqs at c=2)...
+    [  2/25] real_05.pdf    total=18.2s ttfr=17.9s  risks=1 ✓
+    [  1/25] real_01.pdf    total=18.3s ttfr=17.5s  risks=1 ✓
+    [  4/25] real_11.docx   total=20.4s ttfr=—      risks=0 ✓
+    [  3/25] real_09.pdf    total=33.3s ttfr=33.3s  risks=2 ✓
+    [  5/25] real_15.docx   total=18.8s ttfr=18.3s  risks=1 ✓
+    [  6/25] real_17.docx   total=8.7s ttfr=7.4s   risks=1 ✓
+    [  7/25] real_19.docx   total=17.0s ttfr=16.1s  risks=1 ✓
+    [  8/25] real_21.txt    total=21.6s ttfr=21.6s  risks=1 ✓
+    [  9/25] real_24.txt    total=16.4s ttfr=16.1s  risks=1 ✓
+    [ 10/25] real_27.txt    total=30.5s ttfr=30.5s  risks=1 ✓
+    [ 11/25] real_29.txt    total=23.6s ttfr=21.3s  risks=1 ✓
+    [ 12/25] real_31.pdf    total=24.6s ttfr=23.7s  risks=1 ✓
+    [ 13/25] real_33.pdf    total=29.4s ttfr=29.1s  risks=1 ✓
+    [ 14/25] real_35.docx   total=24.7s ttfr=15.7s  risks=2 ✓
+    [ 15/25] real_39.txt    total=30.6s ttfr=27.6s  risks=1 ✓
+    [ 16/25] real_41.pdf    total=23.1s ttfr=21.5s  risks=1 ✓
+    [ 17/25] real_44.pdf    total=24.0s ttfr=24.0s  risks=2 ✓
+    [ 18/25] real_45.pdf    total=22.4s ttfr=21.7s  risks=1 ✓
+    [ 19/25] real_46.pdf    total=21.7s ttfr=14.7s  risks=2 ✓
+    [ 20/25] real_47.docx   total=23.4s ttfr=22.6s  risks=1 ✓
+    [ 21/25] real_49.docx   total=14.8s ttfr=13.1s  risks=1 ✓
+    [ 22/25] real_51.docx   total=23.9s ttfr=22.7s  risks=1 ✓
+    [ 23/25] real_54.txt    total=22.5s ttfr=12.3s  risks=2 ✓
+    [ 25/25] real_60.txt    total=17.1s ttfr=15.2s  risks=2 ✓
+    [ 24/25] real_56.txt    total=22.2s ttfr=21.3s  risks=1 ✓
+  → wall_time=276.5s
+  ↳ summary: success=25/25, errors=—, p50=22.4s, p95=30.6s
+  → sleep 10.0s between points...
+
+=== Concurrency = 5 ===
+  → warm-up (1 req)...
+  → main run (25 reqs at c=5)...
+    [  5/25] real_15.docx   total=10.9s ttfr=10.6s  risks=1 ✓
+    [  1/25] real_01.pdf    total=11.3s ttfr=10.4s  risks=1 ✓
+    [  2/25] real_05.pdf    total=11.5s ttfr=10.6s  risks=1 ✓
+    [  4/25] real_11.docx   total=12.3s ttfr=—      risks=0 ✓
+    [  3/25] real_09.pdf    total=12.5s ttfr=11.7s  risks=1 ✓
+    [  6/25] real_17.docx   total=6.0s ttfr=5.3s   risks=1 ✓
+    [  7/25] real_19.docx   total=11.2s ttfr=10.1s  risks=1 ✓
+    [  9/25] real_24.txt    total=13.1s ttfr=12.8s  risks=1 ✓
+    [ 10/25] real_27.txt    total=17.4s ttfr=14.2s  risks=1 ✓
+    [ 11/25] real_29.txt    total=20.7s ttfr=19.5s  risks=1 ✓
+    [ 13/25] real_33.pdf    total=12.6s ttfr=11.8s  risks=1 ✓
+    [  8/25] real_21.txt    total=26.8s ttfr=—      risks=0 ✓
+    [ 12/25] real_31.pdf    total=19.7s ttfr=18.8s  risks=1 ✓
+    [ 14/25] real_35.docx   total=20.5s ttfr=14.1s  risks=2 ✓
+    [ 17/25] real_44.pdf    total=15.0s ttfr=13.8s  risks=2 ✓
+    [ 16/25] real_41.pdf    total=15.5s ttfr=15.5s  risks=1 ✓
+    [ 15/25] real_39.txt    total=19.5s ttfr=18.9s  risks=1 ✓
+    [ 18/25] real_45.pdf    total=16.8s ttfr=16.4s  risks=1 ✓
+    [ 20/25] real_47.docx   total=14.4s ttfr=13.4s  risks=1 ✓
+    [ 19/25] real_46.pdf    total=18.0s ttfr=13.8s  risks=2 ✓
+    [ 22/25] real_51.docx   total=14.6s ttfr=12.7s  risks=1 ✓
+    [ 23/25] real_54.txt    total=16.0s ttfr=12.4s  risks=2 ✓
+    [ 21/25] real_49.docx   total=25.1s ttfr=25.1s  risks=2 ✓
+    [ 24/25] real_56.txt    total=15.2s ttfr=12.9s  risks=1 ✓
+    [ 25/25] real_60.txt    total=15.6s ttfr=15.4s  risks=1 ✓
+  → wall_time=84.1s
+  ↳ summary: success=25/25, errors=—, p50=15.2s, p95=25.1s
+  → sleep 10.0s between points...
+
+=== Concurrency = 10 ===
+  → warm-up (1 req)...
+  → main run (25 reqs at c=10)...
+    [  6/25] real_17.docx   total=8.8s ttfr=5.1s   risks=2 ✓
+    [  4/25] real_11.docx   total=12.5s ttfr=—      risks=0 ✓
+    [  9/25] real_24.txt    total=19.8s ttfr=17.4s  risks=1 ✓
+    [  1/25] real_01.pdf    total=20.1s ttfr=17.9s  risks=1 ✓
+    [  2/25] real_05.pdf    total=21.0s ttfr=18.5s  risks=1 ✓
+    [  5/25] real_15.docx   total=22.1s ttfr=21.5s  risks=1 ✓
+    [  7/25] real_19.docx   total=22.4s ttfr=20.1s  risks=1 ✓
+    [ 11/25] real_29.txt    total=14.6s ttfr=13.6s  risks=1 ✓
+    [  3/25] real_09.pdf    total=23.8s ttfr=22.9s  risks=1 ✓
+    [ 10/25] real_27.txt    total=24.3s ttfr=22.8s  risks=1 ✓
+    [  8/25] real_21.txt    total=30.9s ttfr=30.9s  risks=1 ✓
+    [ 12/25] real_31.pdf    total=21.3s ttfr=18.9s  risks=1 ✓
+    [ 13/25] real_33.pdf    total=19.7s ttfr=17.5s  risks=1 ✓
+    [ 14/25] real_35.docx   total=19.5s ttfr=16.5s  risks=2 ✓
+    [ 18/25] real_45.pdf    total=16.5s ttfr=15.5s  risks=1 ✓
+    [ 20/25] real_47.docx   total=16.2s ttfr=15.2s  risks=1 ✓
+    [ 15/25] real_39.txt    total=19.8s ttfr=19.6s  risks=1 ✓
+    [ 19/25] real_46.pdf    total=18.1s ttfr=15.6s  risks=2 ✓
+    [ 17/25] real_44.pdf    total=21.0s ttfr=18.2s  risks=2 ✓
+    [ 22/25] real_51.docx   total=11.9s ttfr=11.4s  risks=1 ✓
+    [ 21/25] real_49.docx   total=15.3s ttfr=13.7s  risks=2 ✓
+    [ 16/25] real_41.pdf    total=24.5s ttfr=24.5s  risks=1 ✓
+    [ 24/25] real_56.txt    total=9.6s ttfr=8.8s   risks=1 ✓
+    [ 23/25] real_54.txt    total=10.4s ttfr=9.6s   risks=1 ✓
+    [ 25/25] real_60.txt    total=11.0s ttfr=10.0s  risks=1 ✓
+  → wall_time=50.9s
+  ↳ summary: success=25/25, errors=—, p50=19.7s, p95=24.5s
+  → sleep 10.0s between points...
+
+=== Concurrency = 20 ===
+  → warm-up (1 req)...
+  → main run (25 reqs at c=20)...
+    [  4/25] real_11.docx   total=7.9s ttfr=—      risks=0 ✓
+    [  9/25] real_24.txt    total=9.0s ttfr=9.0s   risks=1 ✓
+    [  1/25] real_01.pdf    total=9.6s ttfr=8.6s   risks=1 ✓
+    [  2/25] real_05.pdf    total=10.9s ttfr=8.7s   risks=1 ✓
+    [ 12/25] real_31.pdf    total=11.2s ttfr=9.9s   risks=1 ✓
+    [ 14/25] real_35.docx   total=11.3s ttfr=9.5s   risks=2 ✓
+    [ 19/25] real_46.pdf    total=11.6s ttfr=8.3s   risks=2 ✓
+    [ 10/25] real_27.txt    total=11.7s ttfr=11.7s  risks=1 ✓
+    [ 11/25] real_29.txt    total=12.0s ttfr=10.7s  risks=1 ✓
+    [  6/25] real_17.docx   total=12.5s ttfr=12.5s  risks=1 ✓
+    [ 16/25] real_41.pdf    total=13.6s ttfr=13.6s  risks=1 ✓
+    [  3/25] real_09.pdf    total=13.7s ttfr=12.3s  risks=2 ✓
+    [ 18/25] real_45.pdf    total=15.2s ttfr=14.3s  risks=1 ✓
+    [ 17/25] real_44.pdf    total=17.7s ttfr=17.7s  risks=2 ✓
+    [  7/25] real_19.docx   total=18.3s ttfr=17.1s  risks=1 ✓
+    [ 20/25] real_47.docx   total=18.4s ttfr=17.6s  risks=1 ✓
+    [ 13/25] real_33.pdf    total=18.8s ttfr=18.1s  risks=1 ✓
+    [ 21/25] real_49.docx   total=12.6s ttfr=11.0s  risks=2 ✓
+    [ 25/25] real_60.txt    total=11.3s ttfr=10.4s  risks=1 ✓
+    [ 24/25] real_56.txt    total=11.9s ttfr=10.5s  risks=1 ✓
+    [ 23/25] real_54.txt    total=15.0s ttfr=11.9s  risks=2 ✓
+    [ 22/25] real_51.docx   total=15.8s ttfr=15.3s  risks=1 ✓
+    [ 15/25] real_39.txt    total=25.4s ttfr=24.8s  risks=1 ✓
+    [  5/25] real_15.docx   total=25.6s ttfr=24.2s  risks=2 ✓
+    [  8/25] real_21.txt    total=27.2s ttfr=27.2s  risks=1 ✓
+  → wall_time=27.2s
+  ↳ summary: success=25/25, errors=—, p50=12.6s, p95=25.6s
+/private/tmp/legalbot_vkr_h2/rag/scripts/experiments/h3b_concurrency/load_test.py:282: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  "finished_at": datetime.utcnow().isoformat() + "Z",
+
+Report saved: /private/tmp/legalbot_vkr_h2/rag/scripts/experiments/h3b_concurrency/reports/report_full.json
+Per-request log: /private/tmp/legalbot_vkr_h2/rag/scripts/experiments/h3b_concurrency/reports/runs.jsonl

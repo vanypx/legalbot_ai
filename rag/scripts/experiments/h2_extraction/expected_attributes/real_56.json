@@ -1,0 +1,12 @@
+{
+  "material_id": "real_56",
+  "format": "txt",
+  "category": "general_services",
+  "source_url": "https://sovetreklama.org/2026/05/iz-naimenovanija-torgovyh-tochek-ischezlo-oboznachenie-1/",
+  "expected_attributes": {
+    "object_name": "туры",
+    "company_name": "Центр путешествий",
+    "company_address": "Пенза",
+    "website": "tourcenter1-pnz.ru"
+  }
+}

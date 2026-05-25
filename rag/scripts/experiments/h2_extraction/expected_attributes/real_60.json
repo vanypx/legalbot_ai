@@ -1,0 +1,12 @@
+{
+  "material_id": "real_60",
+  "format": "txt",
+  "category": "med_services",
+  "source_url": "https://sovetreklama.org/2026/04/reklama-raznaja-a-narushenie-odno/",
+  "expected_attributes": {
+    "object_name": "стоматологическая клиника",
+    "company_name": "Альба",
+    "company_address": "Ставрополь",
+    "website": "alba-dent.ru"
+  }
+}
