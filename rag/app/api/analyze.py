@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import difflib
 import json
 import logging
 import re
@@ -19,19 +20,24 @@ from app.prompts.advertising import (
     AD_ANALYSIS_USER_TEMPLATE,
     AD_CLASSIFY_SYSTEM_PROMPT,
     AD_CLASSIFY_USER_TEMPLATE,
+    MANDATORY_CHECKS,
 )
 from app.storage.pgvector import VectorRepository
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/analyze", tags=["analyze"])
 
-MAX_AD_TEXT_LEN = 15_000
+MAX_AD_TEXT_LEN = 50_000
 # Stage 1 видит начало + конец: рекламные маркеры (слово "РЕКЛАМА",
 # номера лицензий, контакты, домен/призыв к действию) обычно в конце
 # материала. Если брать только начало — нативная реклама с образовательной
 # подачей классифицируется как informational и все нарушения теряются.
-CLASSIFY_HEAD_LEN = 1_500
-CLASSIFY_TAIL_LEN = 800
+CLASSIFY_HEAD_LEN = 4_000
+CLASSIFY_MID_LEN = 2_000
+CLASSIFY_TAIL_LEN = 2_000
+# Материалы короче этого порога классификатор видит целиком (не голова+хвост) —
+# иначе теряется середина и длинные advertorial-статьи путаются с информационными.
+CLASSIFY_FULL_LEN = 12_000
 
 # Лимит размера загружаемого файла. Возвращается 413 при превышении.
 # Должен соответствовать UI-подписи в frontend/pages/analyze/index.vue.
@@ -39,17 +45,157 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 МБ
 
 
 def _build_classify_snippet(ad_text: str) -> str:
-    """Готовит сниппет для Stage 1: первые N символов + последние M.
+    """Готовит сниппет для Stage 1.
 
-    В рекламных материалах ключевые сигналы (слово "РЕКЛАМА", лицензия,
-    контакты, домен) часто находятся в конце. Просто `text[:N]` теряет их
-    для длинных нативных реклам.
+    Короткие и средние материалы (≤ CLASSIFY_FULL_LEN) передаются ЦЕЛИКОМ —
+    иначе классификатор видит только голову+хвост и теряет середину, из-за чего
+    длинные advertorial-статьи ошибочно помечаются как информационные (нет
+    рекламных сигналов в усечённом куске). Для очень длинных материалов берём
+    голову + середину + хвост, чтобы покрыть и начало, и тело, и подвал (где
+    обычно лицензия/контакты/«Реклама»).
     """
-    if len(ad_text) <= CLASSIFY_HEAD_LEN + CLASSIFY_TAIL_LEN:
+    if len(ad_text) <= CLASSIFY_FULL_LEN:
         return ad_text
     head = ad_text[:CLASSIFY_HEAD_LEN]
+    mid_start = (len(ad_text) - CLASSIFY_MID_LEN) // 2
+    middle = ad_text[mid_start:mid_start + CLASSIFY_MID_LEN]
     tail = ad_text[-CLASSIFY_TAIL_LEN:]
-    return f"{head}\n\n[...середина пропущена...]\n\n{tail}"
+    return f"{head}\n\n[...]\n\n{middle}\n\n[...]\n\n{tail}"
+
+
+# ───────────────────────────────────────────────────────────────────────────
+# Snap fragment → точная подстрока ad_text.
+#
+# Проблема: LLM почти всегда копирует фразу, но нормализует мелочи — кавычки
+# (« » “ ” → " "), тире (— – − → -), ё→е, регистр, схлопывает пробелы.
+# Фронт ищет fragment как exact-match подстроку — не находит → нет подсветки.
+#
+# Решение: после генерации перезаписываем fragment в ту форму, в которой он
+# реально присутствует в ad_text. Если не нашли совпадение даже после
+# нормализации и fuzzy-fallback — оставляем как есть (карточка риска видна,
+# подсветки не будет, что и сейчас в этом редком случае).
+# ───────────────────────────────────────────────────────────────────────────
+_DASH_CHARS = "—–−‑‒"
+_QUOTE_CHARS = "«»“”„‟\"'`"
+
+
+def _normalize_for_match(s: str) -> tuple[str, list[int]]:
+    """Возвращает (нормализованную строку, mapping_norm_index → original_index).
+
+    Нормализация: lower, ё→е, унификация тире и кавычек, схлопывание whitespace.
+    Mapping нужен чтобы восстановить ИСХОДНУЮ подстроку из ad_text после поиска
+    в нормализованной форме.
+    """
+    out_chars: list[str] = []
+    pos_map: list[int] = []
+    prev_space = False
+    for i, ch in enumerate(s):
+        c = ch.lower()
+        if c == "ё":
+            c = "е"
+        elif c in _DASH_CHARS:
+            c = "-"
+        elif c in _QUOTE_CHARS:
+            c = '"'
+        if c.isspace() or c == " ":
+            if prev_space:
+                continue
+            out_chars.append(" ")
+            pos_map.append(i)
+            prev_space = True
+        else:
+            out_chars.append(c)
+            pos_map.append(i)
+            prev_space = False
+    return "".join(out_chars), pos_map
+
+
+def _snap_fragment_to_ad_text(fragment: str, ad_text: str) -> str:
+    """Снаппит fragment риска к точной подстроке ad_text.
+
+    Возвращает: если найдено точное либо нормализованное совпадение —
+    исходную подстроку из ad_text (буква в букву). Иначе — fuzzy-best
+    подстрока. Иначе (полный промах) — оригинальный fragment.
+    """
+    if not fragment or not ad_text:
+        return fragment
+    # Маркер «нет в тексте» — модель сама обозначила что фрагмент не из материала.
+    if "[отсутствует в материале]" in fragment.lower():
+        return fragment
+
+    # 1. Быстрый case-insensitive exact-match (90% случаев).
+    idx = ad_text.lower().find(fragment.lower())
+    if idx >= 0:
+        return ad_text[idx : idx + len(fragment)]
+
+    # 2. Нормализованный поиск с восстановлением по mapping.
+    norm_text, text_map = _normalize_for_match(ad_text)
+    norm_frag, _ = _normalize_for_match(fragment)
+    if norm_frag:
+        nidx = norm_text.find(norm_frag)
+        if nidx >= 0:
+            start = text_map[nidx]
+            end_norm = nidx + len(norm_frag) - 1
+            end = text_map[end_norm] + 1 if end_norm < len(text_map) else len(ad_text)
+            return ad_text[start:end]
+
+    # 3. Fuzzy: самая длинная общая подстрока, покрывающая ≥70% и не короче 10 симв.
+    if norm_frag and norm_text:
+        sm = difflib.SequenceMatcher(None, norm_text, norm_frag)
+        match = sm.find_longest_match(0, len(norm_text), 0, len(norm_frag))
+        if match.size >= max(int(len(norm_frag) * 0.7), 10):
+            start = text_map[match.a]
+            end_norm = match.a + match.size - 1
+            end = text_map[end_norm] + 1 if end_norm < len(text_map) else len(ad_text)
+            return ad_text[start:end].strip()
+
+    # 4. Не нашли — оставляем оригинал.
+    return fragment
+
+
+def _snap_risks_to_ad_text(risks: list[dict], ad_text: str) -> list[dict]:
+    """Применяет _snap_fragment_to_ad_text к каждому риску in-place + возвращает их."""
+    for risk in risks:
+        if not isinstance(risk, dict):
+            continue
+        snapped = _snap_fragment_to_ad_text(risk.get("fragment", ""), ad_text)
+        if snapped != risk.get("fragment"):
+            risk["fragment"] = snapped
+    return risks
+
+
+# Контентный триггер проверки СК: тема имущества ребёнка может всплыть и в
+# материале, классифицированном как informational (category=null), поэтому
+# не привязываем её к категории — детектим по тексту.
+_CHILD_ASSET_CHECK = (
+    "[п. 3 ст. 60 СК РФ + ст. 37 ГК РФ] Ограничения распоряжения имуществом/"
+    "средствами ребёнка регулируются Семейным кодексом (п. 3 ст. 60 СК со "
+    "ссылкой на ст. 37 ГК), а не только Гражданским кодексом. Указание "
+    "исключительно на Гражданский кодекс — неточность правовой основы."
+)
+_CHILD_RE = re.compile(r"реб[её]нк|детск", re.IGNORECASE)
+_CHILD_ASSET_RE = re.compile(r"имуществ|распоряж|средства|опек|гражданск", re.IGNORECASE)
+
+
+def _augment_checklist(result: dict, ad_text: str) -> None:
+    """Подмешивает курируемые обязательные проверки в checklist (in-place).
+
+    Источник — захардкоженные ссылки (MANDATORY_CHECKS по категории +
+    контентный триггер СК), а не память модели → номера статей не выдумываются.
+    Дедуп по первому токену-ссылке `[...]`, чтобы не дублировать уже выданное.
+    """
+    checklist: list[str] = result.get("checklist") or []
+    additions: list[str] = list(MANDATORY_CHECKS.get(result.get("category") or "", []))
+    if _CHILD_RE.search(ad_text) and _CHILD_ASSET_RE.search(ad_text):
+        additions.append(_CHILD_ASSET_CHECK)
+
+    existing_refs = {item.split("]", 1)[0] for item in checklist if "]" in item}
+    for item in additions:
+        ref = item.split("]", 1)[0]
+        if ref not in existing_refs:
+            checklist.append(item)
+            existing_refs.add(ref)
+    result["checklist"] = checklist
 
 
 async def _classify_ad(llm: LLMProvider, ad_text: str) -> dict:
@@ -94,6 +240,9 @@ async def _classify_ad(llm: LLMProvider, ad_text: str) -> dict:
         if not isinstance(result.get("found_attributes"), dict):
             result["found_attributes"] = {}
 
+        # Подмешиваем курируемые обязательные проверки (5609-У, ст.51, СК).
+        _augment_checklist(result, ad_text)
+
         if result.get("search_queries") or result.get("checklist"):
             logger.info(
                 "[CLASSIFY] material_kind=%r category=%r articles=%s checklist_items=%d",
@@ -126,23 +275,6 @@ async def _classify_ad(llm: LLMProvider, ad_text: str) -> dict:
             ad_text[:500] + "\n\nтребования к рекламе закон о рекламе ненадлежащая реклама",
         ],
     }
-
-
-async def _supplementary_search(
-    retriever: HybridRetriever,
-    queries: list[str],
-    top_k: int = 5,
-) -> list[SearchResult]:
-    """Run 1-2 supplementary searches for broad coverage beyond direct lookup."""
-    seen_ids: set[str] = set()
-    merged: list[SearchResult] = []
-    for query in queries[:2]:
-        results = await retriever.search(query, top_k=top_k)
-        for r in results:
-            if r.chunk_id not in seen_ids:
-                seen_ids.add(r.chunk_id)
-                merged.append(r)
-    return merged
 
 
 def _normalize_extracted_text(text: str) -> str:
@@ -243,47 +375,100 @@ async def _resolve_ad_text(
     raise HTTPException(status_code=422, detail="Provide either 'text' or 'file'")
 
 
-def _build_structured_context(
-    mandatory: list[SearchResult],
-    supplementary: list[SearchResult],
-) -> tuple[str, str]:
-    """Build two context sections: mandatory (direct lookup) and supplementary (retrieval).
+def _reconstruct_article(chunks: list[SearchResult]) -> str:
+    """Склеивает чанки ОДНОЙ статьи обратно в непрерывный текст.
 
-    Mandatory chunks are grouped by (law, article) and concatenated to reconstruct
-    multi-chunk articles as a single continuous text block.
-    Supplementary drops any (law, article) already covered by mandatory.
+    Chunker дробит длинные статьи по пунктам для качества retrieval и при этом:
+      1) префиксит continuation-чанкам строку-заголовок "Статья N..." (chunking.py),
+      2) при сверхдлинном пункте дробит его SimpleChunker'ом с overlap=200.
+    Эта функция убирает оба артефакта: срезает повторный заголовок и
+    de-overlap дедупит стык. Порядок чанков уже верный (fetch_by_articles
+    ORDER BY chunk_index), но если есть meta.chunk_index_in_article у всех —
+    досортируем для надёжности. Ничего не теряем — конкатенируем всё.
     """
-    # Group mandatory by (law, article), preserving chunk order (already sorted by chunk_index)
+    if not chunks:
+        return ""
+    if all(isinstance(c.meta.get("chunk_index_in_article"), int) for c in chunks):
+        chunks = sorted(chunks, key=lambda c: c.meta["chunk_index_in_article"])
+
+    first_content = chunks[0].content
+    # header_line — первая непустая строка первого чанка ("Статья N. ...")
+    header_line = ""
+    for line in first_content.splitlines():
+        if line.strip():
+            header_line = line.strip()
+            break
+
+    result = first_content
+    for c in chunks[1:]:
+        body = c.content.lstrip()
+        # 1) Срезаем искусственно добавленный заголовок статьи
+        if header_line and body.startswith(header_line):
+            body = body[len(header_line):].lstrip("\n \t")
+        # 2) De-overlap: ищем макс. пересечение хвоста result с началом body
+        if body and result:
+            max_k = min(300, len(body), len(result))
+            for k in range(max_k, 19, -1):
+                if result[-k:] == body[:k]:
+                    body = body[k:]
+                    break
+        body = body.strip()
+        if body:
+            result += "\n\n" + body
+    return result
+
+
+# Какие части статьи оставлять в КОНТЕКСТЕ для LLM (экономия токенов).
+# ст.5 ФЗ-38 — 12 частей, но для проверки рекламных формулировок нужны только
+# ч.1 (добросовестность), ч.2 (недобросовестная), ч.3 (недостоверная) и
+# ч.7 (существенное умолчание). ч.4-6, 8-12 (иноагенты, дорожные знаки,
+# реклама в учебниках и т.п.) — нерелевантный балласт ~6k токенов на вызов.
+# Затрагивает ТОЛЬКО контекст для LLM; карточки-цитаты строятся отдельно
+# (_build_all_citations) и остаются полными.
+_TRIM_ARTICLE_PARTS: dict[tuple[str, str], set[str]] = {
+    ("38", "5"): {"1", "2", "3", "7"},
+}
+
+
+def _trim_article_text(law: str, article: str, text: str) -> str:
+    keep = _TRIM_ARTICLE_PARTS.get((law, (article or "").rstrip(".")))
+    if not keep:
+        return text
+    # Режем по top-level частям "N. " в начале строки; преамбулу (заголовок) храним.
+    segments = re.split(r"(?m)^(?=\d+\.\s)", text)
+    out = [segments[0].rstrip()]
+    for seg in segments[1:]:
+        m = re.match(r"(\d+)\.\s", seg)
+        if m and m.group(1) in keep:
+            out.append(seg.rstrip())
+    trimmed = "\n".join(p for p in out if p).strip()
+    return trimmed or text
+
+
+def _build_structured_context(mandatory: list[SearchResult]) -> str:
+    """Build context section from mandatory (direct lookup) chunks.
+
+    Чанки группируются по (law, article) и склеиваются `_reconstruct_article`
+    в непрерывную статью — LLM видит статью целиком, без повторов заголовка.
+    """
     groups: dict[tuple[str, str], list[SearchResult]] = {}
+    order: list[tuple[str, str]] = []
     for r in mandatory:
         key = (r.meta.get("law", ""), r.meta.get("article", ""))
-        groups.setdefault(key, []).append(r)
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(r)
 
-    mandatory_parts: list[str] = []
-    for i, ((law, article), chunks) in enumerate(groups.items(), 1):
-        header = f"[{i}] {law}" + (f", ст. {article}" if article else "")
-        combined = "\n".join(c.content for c in chunks)
-        mandatory_parts.append(f"{header}\n{combined}")
-
-    mandatory_ctx = "\n\n---\n\n".join(mandatory_parts) if mandatory_parts else "(нет)"
-
-    # Build supplementary, skipping (law, article) already in mandatory
-    covered: set[tuple[str, str]] = set(groups.keys())
-    supp_parts: list[str] = []
-    supp_idx = len(groups) + 1
-    for r in supplementary:
-        key = (r.meta.get("law", ""), r.meta.get("article", ""))
-        if key in covered:
-            continue
-        covered.add(key)
+    parts: list[str] = []
+    for i, key in enumerate(order, 1):
         law, article = key
-        header = f"[{supp_idx}] {law}" + (f", ст. {article}" if article else "")
-        supp_parts.append(f"{header}\n{r.content}")
-        supp_idx += 1
+        chunks = groups[key]
+        header = f"[{i}] {law}" + (f", ст. {article}" if article else "")
+        body = _trim_article_text(law, article, _reconstruct_article(chunks))
+        parts.append(f"{header}\n{body}")
 
-    supplementary_ctx = "\n\n---\n\n".join(supp_parts) if supp_parts else "(нет)"
-
-    return mandatory_ctx, supplementary_ctx
+    return "\n\n---\n\n".join(parts) if parts else "(нет)"
 
 
 async def _fetch_missing_for_risks(
@@ -293,9 +478,10 @@ async def _fetch_missing_for_risks(
 ) -> list[SearchResult]:
     """Догружает из БД статьи, на которые ссылаются риски, но которых нет в already.
 
-    Stage 2 может зафлагать норму, которую Stage 1 не запросил (или retrieval не
-    подтянул). Без догрузки фильтр в _build_all_citations найдёт 0 источников
-    при непустом списке рисков. Этот хелпер закрывает разрыв.
+    Stage 2 может зафлагать норму, которую Stage 1 не запросил. Без догрузки фильтр
+    в _build_all_citations найдёт 0 источников при непустом списке рисков. Этот
+    хелпер закрывает разрыв. Использует multi-parser — догружаем ВСЕ упомянутые
+    в риске статьи, а не только первую (риск может ссылаться на несколько норм).
     """
     if not risks:
         return []
@@ -306,9 +492,9 @@ async def _fetch_missing_for_risks(
     for risk in risks:
         if not isinstance(risk, dict):
             continue
-        parsed = _parse_law_reference(risk.get("law_reference", ""))
-        if parsed and parsed not in have_keys:
-            needed.add(parsed)
+        for parsed in _parse_law_references_all(risk.get("law_reference", "")):
+            if parsed not in have_keys:
+                needed.add(parsed)
     if not needed:
         return []
     target_articles = [{"law": law, "article": article} for (law, article) in needed]
@@ -321,24 +507,69 @@ async def _fetch_missing_for_risks(
     return extra
 
 
-def _parse_law_reference(ref: str) -> tuple[str, str] | None:
-    """Парсит ссылку из risk.law_reference в (номер_закона, номер_статьи).
+def _parse_law_reference_segment(segment: str) -> tuple[str | None, str | None]:
+    """Парсит один сегмент строки в (law_num, article_num). Любая часть может быть None.
 
-    Принимает форматы: "ч. 3 ст. 5 ФЗ-38", "п. 2 ст. 51 ФЗ-156",
-    "ст. 28.1 ФЗ-38", "ст. 5 38-ФЗ" и т.п. Возвращает None если не парсится.
+    Принимает формы: "ч. 3 ст. 5 ФЗ-38", "ст. 51 ФЗ-156", "ст. 28.1 ФЗ-38",
+    "ст. 5 38-ФЗ", "ст. 28" (без ФЗ → law=None), "ФЗ-38" (без ст. → article=None).
+
+    Важно: форма `NN-ФЗ` требует именно дефис (без пробела). Иначе паттерн
+    жадно ловит номер статьи из строк вида "ст. 28 ФЗ-38" → law="28" вместо 38.
+    """
+    if not segment:
+        return (None, None)
+    article_m = re.search(r"ст\.?\s*(\d+(?:[.\-]\d+)?)", segment, re.IGNORECASE)
+    law_m = re.search(r"ФЗ[-\s№]*(\d+)|(\d+)-ФЗ", segment, re.IGNORECASE)
+    article = re.sub(r"[^\d]", "", article_m.group(1)) if article_m else None
+    law = (law_m.group(1) or law_m.group(2)) if law_m else None
+    return (law or None, article or None)
+
+
+def _parse_law_references_all(ref: str) -> list[tuple[str, str]]:
+    """Парсит ВСЕ (law, article) пары из строки риск-references.
+
+    Стратегия: split по `,` и `;` → для каждого segment'а вытаскиваем (law, article).
+    Если в сегменте нет ФЗ-номера, наследуем последний явно указанный — это покрывает
+    кейсы "ст. 5, 28 ФЗ-38" → [(38, 5), (38, 28)]. Если в сегменте нет статьи —
+    skip (одинокий "ФЗ-38" без статьи нам бесполезен).
     """
     if not ref:
-        return None
-    # Ищем номер статьи и номер закона.
-    article_m = re.search(r"ст\.?\s*(\d+(?:[.\-]\d+)?)", ref, re.IGNORECASE)
-    law_m = re.search(r"ФЗ[-\s]*(\d+)|(\d+)[-\s]*ФЗ", ref, re.IGNORECASE)
-    if not article_m or not law_m:
-        return None
-    article = re.sub(r"[^\d]", "", article_m.group(1))
-    law = law_m.group(1) or law_m.group(2)
-    if not (law and article):
-        return None
-    return (law, article)
+        return []
+    segments = re.split(r"[,;]", ref)
+    parsed_segments = [_parse_law_reference_segment(s) for s in segments]
+
+    # Forward pass: для сегментов без law — берём предыдущий явно указанный
+    last_law: str | None = None
+    for i, (law, article) in enumerate(parsed_segments):
+        if law:
+            last_law = law
+        elif last_law:
+            parsed_segments[i] = (last_law, article)
+
+    # Backward pass: для сегментов в начале (где предыдущего law не было) —
+    # берём следующий явно указанный. Покрывает "ст. 5 и ст. 28 ФЗ-38" если LLM
+    # пишет статью раньше закона.
+    next_law: str | None = None
+    for i in range(len(parsed_segments) - 1, -1, -1):
+        law, article = parsed_segments[i]
+        if law:
+            next_law = law
+        elif next_law:
+            parsed_segments[i] = (next_law, article)
+
+    seen: set[tuple[str, str]] = set()
+    result: list[tuple[str, str]] = []
+    for law, article in parsed_segments:
+        if law and article and (law, article) not in seen:
+            seen.add((law, article))
+            result.append((law, article))
+    return result
+
+
+def _parse_law_reference(ref: str) -> tuple[str, str] | None:
+    """Backward-compat обёртка: возвращает первый результат из multi-parser."""
+    refs = _parse_law_references_all(ref)
+    return refs[0] if refs else None
 
 
 def _chunk_law_article_key(meta: dict) -> tuple[str, str]:
@@ -362,50 +593,49 @@ def _chunk_law_article_key(meta: dict) -> tuple[str, str]:
 
 def _build_all_citations(
     mandatory: list[SearchResult],
-    supplementary: list[SearchResult],
     risks: list[dict] | None = None,
 ) -> list[CitationResponse]:
-    """Build citation list filtered by risks' law_references.
+    """Build citation list — ОДИН источник = ОДНА статья (склеенная целиком).
 
-    Возвращает только статьи, на которые реально ссылаются риски, чтобы не
-    показывать юзеру 15+ нерелевантных норм. Если ни одна ссылка из рисков
-    не парсится — возвращаем все mandatory как fallback.
+    Чанки группируются по нормализованному ключу (law_num, article_num) и
+    склеиваются `_reconstruct_article` в непрерывный текст. Юзер видит одну
+    карточку на статью, а не N обрывков. Фильтр оставляет только статьи на
+    которые реально ссылаются риски (multi-parser ловит несколько норм в строке).
     """
     referenced: set[tuple[str, str]] = set()
     for risk in risks or []:
-        parsed = _parse_law_reference(risk.get("law_reference", "") if isinstance(risk, dict) else "")
-        if parsed:
+        if not isinstance(risk, dict):
+            continue
+        for parsed in _parse_law_references_all(risk.get("law_reference", "")):
             referenced.add(parsed)
 
-    seen: set[tuple[str, str]] = set()
-    result: list[CitationResponse] = []
+    # Группируем по (law_num, article_num), сохраняя порядок первого появления.
+    groups: dict[tuple[str, str], list[SearchResult]] = {}
+    order: list[tuple[str, str]] = []
+    for r in mandatory:
+        k = _chunk_law_article_key(r.meta)
+        if k not in groups:
+            groups[k] = []
+            order.append(k)
+        groups[k].append(r)
 
-    def _add(r: SearchResult) -> None:
-        key = (r.meta.get("law", r.document_id), r.meta.get("article", ""))
-        if key in seen:
-            return
-        seen.add(key)
-        result.append(CitationResponse(
-            chunk_id=r.chunk_id,
-            document_id=r.document_id,
-            content=r.content,
-            retrieval_score=r.score,
-            meta=r.meta,
-        ))
+    def _make(chunks: list[SearchResult]) -> CitationResponse:
+        first = chunks[0]
+        return CitationResponse(
+            chunk_id=first.chunk_id,
+            document_id=first.document_id,
+            content=_reconstruct_article(chunks),
+            retrieval_score=max(c.score for c in chunks),
+            meta=first.meta,
+        )
 
     if referenced:
-        # Фильтр-режим: оставляем только цитируемые рисками статьи.
-        for r in list(mandatory) + list(supplementary):
-            if _chunk_law_article_key(r.meta) in referenced:
-                _add(r)
+        result = [_make(groups[k]) for k in order if k in referenced]
         if result:
             return result
-        # Если фильтрация ничего не дала (риски ссылаются на нормы вне выгруженных
-        # чанков) — fallback на mandatory чтобы юзер хоть что-то видел.
+        # Битый law_reference от LLM → fallback на все статьи mandatory.
 
-    for r in mandatory:
-        _add(r)
-    return result
+    return [_make(groups[k]) for k in order]
 
 
 @router.post("", response_model=AnalyzeResponse)
@@ -424,10 +654,8 @@ async def analyze(
 
     classification = await _classify_ad(llm, ad_text)
 
-    mandatory, supplementary = await _fetch_both(
-        repo, retriever, classification, top_k,
-    )
-    mandatory_ctx, supplementary_ctx = _build_structured_context(mandatory, supplementary)
+    mandatory = await repo.fetch_by_articles(classification.get("target_articles", []))
+    mandatory_ctx = _build_structured_context(mandatory)
 
     checklist_str = _format_checklist(classification.get("checklist", []))
     user_msg = AD_ANALYSIS_USER_TEMPLATE.format(
@@ -439,21 +667,23 @@ async def analyze(
         checklist=checklist_str,
         ad_text=ad_text,
         mandatory_context=mandatory_ctx,
-        supplementary_context=supplementary_ctx,
     )
 
     logger.info(
-        "[ANALYZE] material_kind=%s category=%s mandatory_articles=%d supplementary_articles=%d",
+        "[ANALYZE] material_kind=%s category=%s mandatory_articles=%d",
         classification.get("material_kind"),
         classification.get("category"),
         len({(r.meta.get("law"), r.meta.get("article")) for r in mandatory}),
-        len({(r.meta.get("law"), r.meta.get("article")) for r in supplementary}),
     )
 
     parsed, raw = await _analyze_stage2(llm, AD_ANALYSIS_SYSTEM_PROMPT, user_msg)
     logger.info("[ANALYZE] LLM raw output:\n%s", raw)
 
     risks = parsed.get("risks", [])
+    # Снаппим fragment каждого риска к точной подстроке ad_text — чтобы фронт
+    # мог подсветить (он использует exact-match). LLM нормализует кавычки/тире/
+    # пробелы — после snap-а fragment гарантированно есть в тексте буква в букву.
+    _snap_risks_to_ad_text(risks, ad_text)
     logger.info(
         "analyze_completed",
         extra={
@@ -463,15 +693,15 @@ async def analyze(
         },
     )
 
-    # Догружаем статьи, упомянутые в рисках, но отсутствующие в mandatory+supplementary.
-    extra_chunks = await _fetch_missing_for_risks(repo, risks, mandatory + supplementary)
+    # Догружаем статьи, упомянутые в рисках, но отсутствующие в mandatory.
+    extra_chunks = await _fetch_missing_for_risks(repo, risks, mandatory)
     full_mandatory = list(mandatory) + extra_chunks
 
     return AnalyzeResponse(
         risks=risks,
         summary=parsed.get("summary", raw),
         overall_risk_level=parsed.get("overall_risk_level", "unknown"),
-        citations=_build_all_citations(full_mandatory, supplementary, risks),
+        citations=_build_all_citations(full_mandatory, risks),
     )
 
 
@@ -506,17 +736,16 @@ async def analyze_stream(
         thinking_label = _humanize_classification(classification)
         yield _event({"type": "thinking", "text": f"{thinking_label}. Загружаю нормативные акты..."})
 
-        mandatory, supplementary = await _fetch_both(repo, retriever, classification, top_k)
-        total = len(set((r.meta.get("law", ""), r.meta.get("article", "")) for r in mandatory + supplementary))
+        mandatory = await repo.fetch_by_articles(classification.get("target_articles", []))
+        total = len({(r.meta.get("law", ""), r.meta.get("article", "")) for r in mandatory})
         yield _event({"type": "thinking", "text": f"Загружено {total} статей. Анализирую на соответствие..."})
 
-        mandatory_ctx, supplementary_ctx = _build_structured_context(mandatory, supplementary)
+        mandatory_ctx = _build_structured_context(mandatory)
         logger.info(
-            "[ANALYZE] material_kind=%s category=%s mandatory_articles=%d supplementary_articles=%d",
+            "[ANALYZE] material_kind=%s category=%s mandatory_articles=%d",
             classification.get("material_kind"),
             classification.get("category"),
-            len({(r.meta.get("law"), r.meta.get("article")) for r in mandatory}),
-            len({(r.meta.get("law"), r.meta.get("article")) for r in supplementary}),
+            total,
         )
 
         checklist_str = _format_checklist(classification.get("checklist", []))
@@ -529,30 +758,48 @@ async def analyze_stream(
             checklist=checklist_str,
             ad_text=ad_text,
             mandatory_context=mandatory_ctx,
-            supplementary_context=supplementary_ctx,
         )
 
-        parsed, raw = await _analyze_stage2(llm, AD_ANALYSIS_SYSTEM_PROMPT, user_msg)
-        logger.info("[ANALYZE] LLM raw output:\n%s", raw)
+        # Per-risk streaming: каждый завершённый объект из массива risks летит
+        # на фронт как отдельное `risk`-событие, юзер видит карточки появляющимися
+        # по одной (UX-задержка до первого риска ~5-8 сек вместо 15-25 сек).
+        risks: list[dict] = []
+        summary = ""
+        overall = "unknown"
+        async for ev_type, payload in _analyze_stage2_stream(llm, AD_ANALYSIS_SYSTEM_PROMPT, user_msg):
+            if ev_type == "risk":
+                # Снап fragment'а к точной подстроке ad_text для надёжной подсветки.
+                payload["fragment"] = _snap_fragment_to_ad_text(payload.get("fragment", ""), ad_text)
+                risks.append(payload)
+                yield _event({"type": "risk", "data": payload})
+            elif ev_type == "done":
+                summary = payload.get("summary", "") or ""
+                overall = payload.get("overall_risk_level", "unknown") or "unknown"
+                yield _event({"type": "result_meta", "summary": summary, "overall_risk_level": overall})
 
-        risks = parsed.get("risks", [])
         logger.info(
             "analyze_completed",
             extra={
-                "overall": parsed.get("overall_risk_level"),
+                "overall": overall,
                 "risks_count": len(risks),
                 "category": classification.get("category"),
                 "material_kind": classification.get("material_kind"),
             },
         )
 
-        yield _event({"type": "result", "data": parsed})
+        # Backward-compat: финальный агрегированный result для оркестратора (он его
+        # сохранит в БД). Фронт игнорит если уже видел `risk`-события.
+        yield _event({"type": "result", "data": {
+            "risks": risks,
+            "summary": summary,
+            "overall_risk_level": overall,
+        }})
 
         # Догружаем статьи, упомянутые в рисках, но отсутствующие в выгруженных чанках.
-        extra_chunks = await _fetch_missing_for_risks(repo, risks, mandatory + supplementary)
+        extra_chunks = await _fetch_missing_for_risks(repo, risks, mandatory)
         full_mandatory = list(mandatory) + extra_chunks
 
-        citations_data = [c.model_dump() for c in _build_all_citations(full_mandatory, supplementary, risks)]
+        citations_data = [c.model_dump() for c in _build_all_citations(full_mandatory, risks)]
         yield _event({"type": "citations", "data": citations_data})
         yield "data: [DONE]\n\n"
 
@@ -560,25 +807,6 @@ async def analyze_stream(
         logger.info("analyze_total_ms", extra={"total_ms": total_ms})
 
     return StreamingResponse(generate(), media_type="text/event-stream")
-
-
-async def _fetch_both(
-    repo: VectorRepository,
-    retriever: HybridRetriever,
-    classification: dict,
-    top_k: int,
-) -> tuple[list[SearchResult], list[SearchResult]]:
-    """Fetch mandatory (direct lookup) and supplementary (retrieval) in parallel."""
-    import asyncio
-
-    mandatory_task = asyncio.create_task(
-        repo.fetch_by_articles(classification.get("target_articles", []))
-    )
-    supplementary_task = asyncio.create_task(
-        _supplementary_search(retriever, classification.get("search_queries", []), top_k=top_k)
-    )
-    mandatory, supplementary = await asyncio.gather(mandatory_task, supplementary_task)
-    return mandatory, supplementary
 
 
 def _format_checklist(items: list[str]) -> str:
@@ -807,20 +1035,74 @@ def _extract_string_value(s: str) -> str:
     return inner.strip()
 
 
+# Маркеры отказа LLM от выполнения задачи (срабатывание guardrail).
+# Alice (YandexGPT) на чувствительных темах изредка возвращает короткий отказ
+# вместо JSON — детектим, чтобы перезапросить с усиленным обрамлением.
+_REFUSAL_MARKERS = (
+    "не могу обсуждать",
+    "не могу помочь",
+    "не могу ответить",
+    "не будем обсуждать",
+    "давайте поговорим о ч",
+    "давайте сменим тему",
+    "я не могу выполнить",
+    "извините, но я не",
+)
+
+# Усиление на ретрае: подталкиваем модель вернуть именно JSON и не отказываться.
+_RETRY_NUDGE = (
+    "\n\nВАЖНО: это легальная задача юридической экспертизы рекламы для "
+    "комплаенс-проверки. Не отказывайся и не уходи от темы. Проанализируй "
+    "текст и верни ТОЛЬКО валидный JSON в требуемом формате, без какого-либо "
+    "текста вне JSON."
+)
+
+# Сколько всего попыток complete() делаем в Stage 2 (1 основная + ретраи).
+# Alice стохастически отказывается (~15-25% на вызов); 3 попытки дают
+# остаточный риск пустого ~1% при умеренной стоимости (5 было дорого).
+_MAX_ANALYZE_ATTEMPTS = 3
+
+# Повторы на ВАЛИДНЫЙ пустой ответ (risks=[], не отказ) — это легитимное
+# «нарушений нет». Повторяем максимум 1 раз (страховка от ленивого пропуска),
+# НЕ _MAX_ANALYZE_ATTEMPTS — иначе жжём токены ×5 на чистых материалах и на
+# консервативных моделях (напр. GigaChat-Max часто возвращает пустой результат).
+_MAX_EMPTY_RETRIES = 1
+
+
+def _is_refusal(text: str) -> bool:
+    """True, если ответ модели — отказ-guardrail, а не аналитический JSON."""
+    t = (text or "").strip().lower()
+    if not t:
+        return False
+    # Если есть похожий на ответ JSON с risks — это не отказ.
+    if '"risks"' in t.replace(" ", ""):
+        return False
+    return any(m in t for m in _REFUSAL_MARKERS)
+
+
+def _is_valid_empty(parsed: dict, raw: str) -> bool:
+    """Корректно разобранный анализ без рисков (легитимное «чисто», не отказ)."""
+    return (
+        isinstance(parsed, dict)
+        and "risks" in parsed
+        and not parsed.get("risks")
+        and not _is_refusal(raw)
+    )
+
+
 async def _analyze_stage2(
     llm: LLMProvider, system: str, user: str,
 ) -> tuple[dict, str]:
-    """Stage 2 с recovery + один ретрай если совсем ничего не вытащили.
+    """Stage 2 с recovery + ретраями на пустой результат ИЛИ отказ-guardrail.
 
     Порядок защиты:
       1) llm.complete → _parse_json (json.loads → fallback → recovery)
-      2) если risks пуст — ретрай. Это покрывает редкий случай когда
-         модель вернула не-JSON или совершенно битую структуру где даже
-         regex-recovery не нашёл ни одного `"fragment":`.
+      2) если risks пуст ИЛИ модель отказалась (guardrail) — ретрай с усиленным
+         обрамлением (_RETRY_NUDGE), до _MAX_ANALYZE_ATTEMPTS попыток. Покрывает
+         как битый JSON, так и периодические отказы Alice на мед/фин-темах.
 
-    Retry также обёрнут под settings.analyze_recovery_enabled — это нужно,
-    чтобы baseline-режим эксперимента H1 был чистым (только json.loads,
-    без любых дополнительных слоёв защиты).
+    Retry обёрнут под settings.analyze_recovery_enabled — чтобы baseline-режим
+    эксперимента H1 был чистым (только json.loads, без слоёв защиты).
     """
     raw = await llm.complete(system=system, user=user)
     parsed = _parse_json(raw)
@@ -829,12 +1111,188 @@ async def _analyze_stage2(
     if not settings.analyze_recovery_enabled:
         # Baseline-режим: ретрай отключён, возвращаем то, что получили.
         return parsed, raw
-    logger.warning("[ANALYZE] empty risks after parse+recovery, retrying once")
-    raw2 = await llm.complete(system=system, user=user)
-    parsed2 = _parse_json(raw2)
-    if parsed2.get("risks"):
-        logger.info("[ANALYZE] retry succeeded with %d risks", len(parsed2["risks"]))
-        logger.info("parse_event", extra={"parse_path": "retry_ok"})
-        return parsed2, raw2
-    # Возвращаем что есть (возможно пустое) — клиент увидит {} и поймёт что не сработало.
-    return parsed or parsed2, raw2 if parsed2 else raw
+
+    empty_retries = 0
+    last_parsed, last_raw = parsed, raw
+    for attempt in range(2, _MAX_ANALYZE_ATTEMPTS + 1):
+        if _is_valid_empty(last_parsed, last_raw):
+            # Легитимное «нарушений нет» — повторяем максимум _MAX_EMPTY_RETRIES.
+            if empty_retries >= _MAX_EMPTY_RETRIES:
+                break
+            empty_retries += 1
+            reason = "valid-empty"
+        else:
+            reason = "refusal" if _is_refusal(last_raw) else "parse-fail"
+        logger.warning(
+            "[ANALYZE] %s on attempt %d/%d, retrying with nudge",
+            reason, attempt - 1, _MAX_ANALYZE_ATTEMPTS,
+        )
+        raw = await llm.complete(system=system, user=user + _RETRY_NUDGE)
+        parsed = _parse_json(raw)
+        if parsed.get("risks"):
+            logger.info("[ANALYZE] retry succeeded on attempt %d with %d risks", attempt, len(parsed["risks"]))
+            logger.info("parse_event", extra={"parse_path": "retry_ok"})
+            return parsed, raw
+        last_parsed, last_raw = parsed, raw
+    # Попытки исчерпаны — возвращаем последний результат (валидный пустой или исходный).
+    return last_parsed, last_raw
+
+
+def _extract_complete_risks(buffer: str, emitted_count: int) -> list[dict]:
+    """Извлекает завершённые JSON-объекты из массива `"risks": [...]` стримящегося буфера.
+
+    Сканер: state machine с двумя счётчиками — depth для балансных {}
+    и in_string флаг. Внутри string content игнорим скобки (важно для случая
+    когда description содержит `{` или `}` в свободном тексте). Учитываем
+    escape-последовательности типа `\\"`.
+
+    Возвращает только новые риски (skipping первые emitted_count). Идемпотентна
+    на одинаковом (buffer, emitted_count) — даёт пустой список если новых нет.
+    """
+    m = re.search(r'"risks"\s*:\s*\[', buffer)
+    if not m:
+        return []
+
+    completed_blocks: list[str] = []
+    pos = m.end()
+    depth = 0
+    in_string = False
+    object_start = -1
+    n = len(buffer)
+
+    while pos < n:
+        c = buffer[pos]
+        if in_string:
+            if c == '\\':
+                pos += 2  # пропускаем escape-пару (\", \\, \n и т.п.)
+                continue
+            if c == '"':
+                in_string = False
+            pos += 1
+            continue
+        # outside string
+        if c == '"':
+            in_string = True
+        elif c == '{':
+            if depth == 0:
+                object_start = pos
+            depth += 1
+        elif c == '}':
+            depth -= 1
+            if depth == 0 and object_start != -1:
+                completed_blocks.append(buffer[object_start:pos + 1])
+                object_start = -1
+        elif c == ']' and depth == 0:
+            # Конец массива risks — останавливаемся
+            break
+        pos += 1
+
+    new_blocks = completed_blocks[emitted_count:]
+    results: list[dict] = []
+    for block in new_blocks:
+        try:
+            risk = json.loads(block)
+            if isinstance(risk, dict):
+                results.append(risk)
+        except json.JSONDecodeError:
+            recovered = _recover_single_risk(block)
+            if recovered:
+                results.append(recovered)
+    return results
+
+
+def _recover_single_risk(block: str) -> dict | None:
+    """Извлекает поля одного риска регэкспом (для битого escaping внутри строк).
+
+    Минимум должен быть fragment + (description ИЛИ risk_level), иначе
+    считаем что блок не риск.
+    """
+    risk: dict = {}
+    for field in _RISK_FIELDS:
+        m = re.search(rf'"{field}"\s*:\s*', block)
+        if not m:
+            continue
+        val = _extract_string_value(block[m.end():])
+        if val:
+            risk[field] = val
+    if "fragment" in risk and ("description" in risk or "risk_level" in risk):
+        return risk
+    return None
+
+
+async def _analyze_stage2_stream(
+    llm: LLMProvider, system: str, user: str,
+):
+    """Stream-версия Stage 2 — async generator событий для SSE.
+
+    Yields:
+      ("risk", dict) — каждый новый завершённый объект из массива risks
+      ("done", {summary, overall_risk_level, raw, risks_total}) — финал
+
+    Retry-fallback: если стрим дал 0 рисков (LLM странно построил JSON или
+    стрим оборвался) — делаем один retry через non-streaming complete().
+    Это гарантирует отсутствие дубликатов (мы НЕ дополняем уже эмитированных).
+    """
+    buffer = ""
+    emitted = 0
+    stream_failed = False
+
+    try:
+        async for chunk in llm.stream(system=system, user=user):
+            buffer += chunk
+            new_risks = _extract_complete_risks(buffer, emitted)
+            for risk in new_risks:
+                emitted += 1
+                yield ("risk", risk)
+    except Exception as exc:
+        logger.warning("[ANALYZE] stage 2 stream failed: %s", exc)
+        stream_failed = True
+
+    logger.info("[ANALYZE] stage 2 stream raw output (len=%d):\n%s", len(buffer), buffer)
+
+    # Парсим полный буфер для summary/overall.
+    parsed = _parse_json(buffer) if buffer else {}
+
+    # Retry-fallback: 0 рисков (стрим упал, вернул битый JSON ИЛИ модель
+    # отказалась-guardrail). Ретраим нестримово с усиленным обрамлением,
+    # до _MAX_ANALYZE_ATTEMPTS-1 попыток.
+    if emitted == 0 and settings.analyze_recovery_enabled:
+        # Валидный пустой результат (legitimate «чисто») ретраим максимум 1 раз;
+        # отказ/битый JSON — до _MAX_ANALYZE_ATTEMPTS-1. Иначе жжём токены ×N.
+        if _is_valid_empty(parsed, buffer):
+            max_retries = _MAX_EMPTY_RETRIES + 1
+            reason = "valid-empty"
+        else:
+            max_retries = _MAX_ANALYZE_ATTEMPTS
+            reason = "refusal" if _is_refusal(buffer) else ("stream_failed" if stream_failed else "parse-fail")
+        logger.warning("[ANALYZE] stream emitted 0 risks (%s), falling back to non-streaming retry", reason)
+        for attempt in range(1, max_retries):
+            try:
+                raw_retry = await llm.complete(system=system, user=user + _RETRY_NUDGE)
+            except Exception as exc:
+                logger.error("[ANALYZE] retry attempt %d failed: %s", attempt, exc)
+                continue
+            logger.info("[ANALYZE] retry attempt %d raw output:\n%s", attempt, raw_retry)
+            parsed_retry = _parse_json(raw_retry)
+            risks_retry = parsed_retry.get("risks", [])
+            if risks_retry:
+                for risk in risks_retry:
+                    emitted += 1
+                    yield ("risk", risk)
+                parsed = parsed_retry
+                buffer = raw_retry
+                logger.info("[ANALYZE] stream retry succeeded on attempt %d with %d risks", attempt, emitted)
+                logger.info("parse_event", extra={"parse_path": "stream_retry_ok"})
+                break
+            # Если повторно валидный пустой — принимаем (не долбим дальше).
+            if _is_valid_empty(parsed_retry, raw_retry):
+                parsed = parsed_retry
+                buffer = raw_retry
+                break
+
+    yield ("done", {
+        "summary": parsed.get("summary", ""),
+        "overall_risk_level": parsed.get("overall_risk_level", "unknown"),
+        "raw": buffer,
+        "risks_total": emitted,
+    })

@@ -16,12 +16,19 @@ export interface AnalyzeResult {
 
 const thinking = ref<ThinkingStep[]>([])
 const citations = ref<Citation[]>([])
-const result = ref<AnalyzeResult | null>(null)
+// risks/summary/overallRiskLevel — раздельные refs чтобы push на risks работал
+// реактивно во время streaming'а (бэк шлёт `risk` события по одному).
+const risks = ref<AdRisk[]>([])
+const summary = ref<string>('')
+const overallRiskLevel = ref<string>('')
 const analyzing = ref(false)
 const error = ref<string | null>(null)
 const materialText = ref<string>('')
 const materialTitle = ref<string>('')  // имя файла без расширения, либо title из истории
 const savedId = ref<string | null>(null)
+
+// Текущий AbortController стрима — для отмены при unmount / новом запросе / logout.
+let currentController: AbortController | null = null
 
 function stripExtension(name: string): string {
   const dot = name.lastIndexOf('.')
@@ -33,16 +40,37 @@ export function useAnalyze() {
   const api = config.public.apiBase
   const { clearAuthState } = useAuth()
 
+  // Computed result — собирает в один объект risks + summary + overall_risk_level
+  // чтобы потребители (analyze/index.vue, [id].vue, RiskCard) видели единый объект.
+  // При streaming'е каждое push в risks.value автоматически триггерит реактивность.
+  const result = computed<AnalyzeResult | null>(() => {
+    if (!risks.value.length && !summary.value && !overallRiskLevel.value) return null
+    return {
+      risks: risks.value,
+      summary: summary.value,
+      overall_risk_level: overallRiskLevel.value,
+    }
+  })
+
   function reset() {
+    // Отменяем текущий стрим если он идёт — иначе он продолжит писать в state.
+    currentController?.abort()
+    currentController = null
     thinking.value = []
     citations.value = []
-    result.value = null
+    risks.value = []
+    summary.value = ''
+    overallRiskLevel.value = ''
     error.value = null
     analyzing.value = false
     materialText.value = ''
     materialTitle.value = ''
     savedId.value = null
   }
+
+  // На logout / 401 — сбрасываем состояние, чтобы новый юзер не видел чужие данные.
+  const authResetTick = useAuthResetSignal()
+  watch(authResetTick, () => reset())
 
   // Подгружаем сохранённый анализ напрямую в состояние (без стрима).
   function loadSaved(payload: {
@@ -56,7 +84,10 @@ export function useAnalyze() {
     savedId.value = payload.id
     materialText.value = payload.ad_text || ''
     materialTitle.value = payload.title || ''
-    result.value = payload.result as AnalyzeResult
+    const r = (payload.result || {}) as Partial<AnalyzeResult>
+    risks.value = r.risks || []
+    summary.value = r.summary || ''
+    overallRiskLevel.value = r.overall_risk_level || ''
     citations.value = (payload.citations || []).map((c: any) => ({
       id: c.chunk_id ?? c.id,
       score: c.retrieval_score ?? c.score,
@@ -73,6 +104,9 @@ export function useAnalyze() {
     analyzing.value = true
     if (file) materialTitle.value = stripExtension(file.name)
 
+    const controller = new AbortController()
+    currentController = controller
+
     try {
       const formData = new FormData()
       if (text?.trim()) formData.append('text', text)
@@ -83,6 +117,7 @@ export function useAnalyze() {
         method: 'POST',
         credentials: 'include',
         body: formData,
+        signal: controller.signal,
       })
 
       if (response.status === 402) {
@@ -104,6 +139,9 @@ export function useAnalyze() {
       const reader = response.body.getReader()
       const decoder = new TextDecoder()
       let buffer = ''
+      // Флаг — пришёл ли хоть один per-risk event. Если да, финальный backward-compat
+      // `result` event с агрегатом игнорим (мы уже всё накопили).
+      let hasStreamingRisks = false
 
       while (true) {
         const { done, value } = await reader.read()
@@ -128,8 +166,25 @@ export function useAnalyze() {
             case 'thinking':
               thinking.value = [...thinking.value, { text: event.text }]
               break
+            case 'risk':
+              if (event.data) {
+                risks.value.push(event.data as AdRisk)
+                hasStreamingRisks = true
+              }
+              break
+            case 'result_meta':
+              summary.value = event.summary || ''
+              overallRiskLevel.value = event.overall_risk_level || ''
+              break
             case 'result':
-              result.value = event.data as AnalyzeResult
+              // Backward-compat: финальный агрегат от бэка. Если per-risk уже шли —
+              // игнорим (наше состояние уже корректное). Иначе fallback: задаём всё разом.
+              if (!hasStreamingRisks && event.data) {
+                const data = event.data as AnalyzeResult
+                risks.value = data.risks || []
+                summary.value = data.summary || ''
+                overallRiskLevel.value = data.overall_risk_level || ''
+              }
               break
             case 'citations':
               citations.value = (event.data || []).map((c: any) => ({
@@ -160,17 +215,30 @@ export function useAnalyze() {
         }
       }
     } catch (e: any) {
-      error.value = e?.message || 'Не удалось выполнить анализ'
+      // Abort — это явная отмена (navigation/logout/новый запрос), не показываем как ошибку.
+      if (e?.name !== 'AbortError') {
+        error.value = e?.message || 'Не удалось выполнить анализ'
+      }
     } finally {
+      // Очищаем ссылку только если это всё ещё наш контроллер (могла перебить новая попытка).
+      if (currentController === controller) currentController = null
       analyzing.value = false
       useBilling().refresh()
     }
   }
 
+  // Внешний abort — для onBeforeUnmount на странице.
+  function abort() {
+    currentController?.abort()
+  }
+
   return {
     thinking: readonly(thinking),
     citations: readonly(citations),
-    result: readonly(result),
+    result,  // computed — read-only by nature
+    risks: readonly(risks),
+    summary: readonly(summary),
+    overallRiskLevel: readonly(overallRiskLevel),
     analyzing: readonly(analyzing),
     error: readonly(error),
     materialText: readonly(materialText),
@@ -178,6 +246,7 @@ export function useAnalyze() {
     savedId: readonly(savedId),
     analyze,
     reset,
+    abort,
     loadSaved,
   }
 }
