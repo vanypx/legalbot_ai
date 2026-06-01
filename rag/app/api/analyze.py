@@ -27,13 +27,17 @@ from app.storage.pgvector import VectorRepository
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/analyze", tags=["analyze"])
 
-MAX_AD_TEXT_LEN = 15_000
+MAX_AD_TEXT_LEN = 50_000
 # Stage 1 видит начало + конец: рекламные маркеры (слово "РЕКЛАМА",
 # номера лицензий, контакты, домен/призыв к действию) обычно в конце
 # материала. Если брать только начало — нативная реклама с образовательной
 # подачей классифицируется как informational и все нарушения теряются.
-CLASSIFY_HEAD_LEN = 1_500
-CLASSIFY_TAIL_LEN = 800
+CLASSIFY_HEAD_LEN = 4_000
+CLASSIFY_MID_LEN = 2_000
+CLASSIFY_TAIL_LEN = 2_000
+# Материалы короче этого порога классификатор видит целиком (не голова+хвост) —
+# иначе теряется середина и длинные advertorial-статьи путаются с информационными.
+CLASSIFY_FULL_LEN = 12_000
 
 # Лимит размера загружаемого файла. Возвращается 413 при превышении.
 # Должен соответствовать UI-подписи в frontend/pages/analyze/index.vue.
@@ -41,17 +45,22 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 МБ
 
 
 def _build_classify_snippet(ad_text: str) -> str:
-    """Готовит сниппет для Stage 1: первые N символов + последние M.
+    """Готовит сниппет для Stage 1.
 
-    В рекламных материалах ключевые сигналы (слово "РЕКЛАМА", лицензия,
-    контакты, домен) часто находятся в конце. Просто `text[:N]` теряет их
-    для длинных нативных реклам.
+    Короткие и средние материалы (≤ CLASSIFY_FULL_LEN) передаются ЦЕЛИКОМ —
+    иначе классификатор видит только голову+хвост и теряет середину, из-за чего
+    длинные advertorial-статьи ошибочно помечаются как информационные (нет
+    рекламных сигналов в усечённом куске). Для очень длинных материалов берём
+    голову + середину + хвост, чтобы покрыть и начало, и тело, и подвал (где
+    обычно лицензия/контакты/«Реклама»).
     """
-    if len(ad_text) <= CLASSIFY_HEAD_LEN + CLASSIFY_TAIL_LEN:
+    if len(ad_text) <= CLASSIFY_FULL_LEN:
         return ad_text
     head = ad_text[:CLASSIFY_HEAD_LEN]
+    mid_start = (len(ad_text) - CLASSIFY_MID_LEN) // 2
+    middle = ad_text[mid_start:mid_start + CLASSIFY_MID_LEN]
     tail = ad_text[-CLASSIFY_TAIL_LEN:]
-    return f"{head}\n\n[...середина пропущена...]\n\n{tail}"
+    return f"{head}\n\n[...]\n\n{middle}\n\n[...]\n\n{tail}"
 
 
 # ───────────────────────────────────────────────────────────────────────────

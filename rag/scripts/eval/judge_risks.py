@@ -81,7 +81,12 @@ def main() -> None:
     out_name = sys.argv[2] if len(sys.argv) > 2 else f"risk_judge_{sidecar_path.stem}.md"
 
     sidecar = json.loads(sidecar_path.read_text("utf-8"))
-    gs = json.loads((EVAL_DIR / "golden_set.json").read_text("utf-8"))
+    # Имя golden-файла берём из env GOLDEN_SET (по умолч. golden_set.json) —
+    # чтобы скрипт работал и с корпусом Михайловой, и с golden_set_fas.json.
+    # mat_path_by_id нужен только чтобы судья видел текст материала; если id
+    # риска нет в golden — материал пропускается.
+    golden_name = os.environ.get("GOLDEN_SET", "golden_set.json")
+    gs = json.loads((EVAL_DIR / golden_name).read_text("utf-8"))
     mat_path_by_id = {m["id"]: m["file"] for m in gs["materials"]}
 
     judge_provider = os.environ.get("JUDGE_PROVIDER", "gigachat").lower()
