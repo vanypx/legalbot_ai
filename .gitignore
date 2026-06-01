@@ -46,3 +46,4 @@ pnpm-debug.log*
 # IDE
 .cursor/
 .claude/
+CLAUDE.md
