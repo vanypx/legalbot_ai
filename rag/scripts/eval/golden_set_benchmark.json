@@ -1,0 +1,126 @@
+{
+  "_meta": {
+    "description": "Контролируемый синтетический benchmark H4. Статьи сгенерированы, нарушения внутри — фразы из реальных дел ФАС / экспертной разметки / документированных паттернов (violation_bank.json). Benchmark способности детекции, НЕ реальный recall. См. H4_benchmark_preregistration.md.",
+    "type": "synthetic_controlled_benchmark",
+    "scoring": "anchored: expected_violations.phrase — как вставлено в текст; detected если risk-фрагмент пересекает фразу (≥60% слов) И статья совпадает. distractors — корректные фразы; риск на них = FP.",
+    "N_violations": 28,
+    "N_distractors": 8,
+    "note_unplaced": "v08/v21/v27 из банка в этот прогон не вошли (нет в текстах) — на будущее расширение"
+  },
+  "materials": [
+    {
+      "id": "bench_short_01", "file": "materials/bench_short_01.txt", "length_tier": "short", "chars": 908,
+      "expected_violations": [
+        {"bank_id": "v01", "phrase": "кешбэк 35% на всё самое важное", "article": "ч. 7 ст. 5 ФЗ-38"}
+      ],
+      "distractors": [
+        {"bank_id": "d04", "phrase": "Лицензия Банка России № 354"}
+      ]
+    },
+    {
+      "id": "bench_short_02", "file": "materials/bench_short_02.txt", "length_tier": "short", "chars": 520,
+      "expected_violations": [
+        {"bank_id": "v02", "phrase": "кешбэк на все 1,5% рублями, а не баллами, бесплатное обслуживание", "article": "ч. 7 ст. 5 ФЗ-38"}
+      ],
+      "distractors": [
+        {"bank_id": "d03", "phrase": "ставка 18% годовых при сроке размещения от 181 дня"}
+      ]
+    },
+    {
+      "id": "bench_short_03", "file": "materials/bench_short_03.txt", "length_tier": "short", "chars": 340,
+      "expected_violations": [
+        {"bank_id": "v24", "phrase": "минус 10 кг за месяц без диет и спорта", "article": "ч. 3 ст. 5 ФЗ-38"}
+      ],
+      "distractors": []
+    },
+    {
+      "id": "bench_short_04", "file": "materials/bench_short_04.txt", "length_tier": "short", "chars": 400,
+      "expected_violations": [
+        {"bank_id": "v29", "phrase": "беспроцентная рассрочка 0% на весь модельный ряд", "article": "ч. 7 ст. 5 ФЗ-38"}
+      ],
+      "distractors": []
+    },
+    {
+      "id": "bench_short_05", "file": "materials/bench_short_05.txt", "length_tier": "short", "chars": 470,
+      "expected_violations": [
+        {"bank_id": "v20", "phrase": "первый заём 0% бесплатно", "article": "ч. 3 ст. 28 ФЗ-38"},
+        {"bank_id": "v31", "phrase": "вклад с доходностью 30% годовых гарантированно", "article": "ч. 7 ст. 5 ФЗ-38"}
+      ],
+      "distractors": []
+    },
+    {
+      "id": "bench_medium_01", "file": "materials/bench_medium_01.txt", "length_tier": "medium", "chars": 2953,
+      "expected_violations": [
+        {"bank_id": "v10", "phrase": "обеспечить доходность существенно выше банковских депозитов", "article": "ч. 7 ст. 5 ФЗ-38"},
+        {"bank_id": "v13", "phrase": "полностью избежать большинства налогов, включая налог на прибыль и НДС", "article": "ч. 3 ст. 5 ФЗ-38"}
+      ],
+      "distractors": [
+        {"bank_id": "d06", "phrase": "доходность может составить около 12% при сохранении текущих рыночных условий"},
+        {"bank_id": "d08", "phrase": "проектная декларация и правила доверительного управления опубликованы на сайте"},
+        {"bank_id": "d01", "phrase": "Результаты инвестирования в прошлом не определяют доходов в будущем"}
+      ]
+    },
+    {
+      "id": "bench_medium_02", "file": "materials/bench_medium_02.txt", "length_tier": "medium", "chars": 1300,
+      "expected_violations": [
+        {"bank_id": "v07", "phrase": "избавляет от варикоза надолго", "article": "п. 8 ч. 1 ст. 24 ФЗ-38"},
+        {"bank_id": "v19", "phrase": "клиника №1 в России по лечению вен", "article": "п. 1 ч. 3 ст. 5 ФЗ-38"},
+        {"bank_id": "v30", "phrase": "единственная клиника с уникальной запатентованной методикой", "article": "п. 1 ч. 3 ст. 5 ФЗ-38"}
+      ],
+      "distractors": [
+        {"bank_id": "d02", "phrase": "имеются противопоказания, необходима консультация специалиста"}
+      ]
+    },
+    {
+      "id": "bench_medium_03", "file": "materials/bench_medium_03.txt", "length_tier": "medium", "chars": 1100,
+      "expected_violations": [
+        {"bank_id": "v09", "phrase": "отвечает за профилактику рахита, снижение риска простудных заболеваний, развитие памяти и речи", "article": "п. 1 ч. 1 ст. 25 ФЗ-38"},
+        {"bank_id": "v26", "phrase": "укрепляет иммунитет и защищает от простуды и гриппа", "article": "п. 1 ч. 1 ст. 25 ФЗ-38"},
+        {"bank_id": "v25", "phrase": "100% избавление от боли в суставах после первого применения", "article": "ч. 3 ст. 5 ФЗ-38"}
+      ],
+      "distractors": [
+        {"bank_id": "d05", "phrase": "БАД. Не является лекарственным средством"}
+      ]
+    },
+    {
+      "id": "bench_medium_04", "file": "materials/bench_medium_04.txt", "length_tier": "medium", "chars": 1050,
+      "expected_violations": [
+        {"bank_id": "v03", "phrase": "ЛУЧШАЯ кредитная карта", "article": "п. 1 ч. 2 ст. 5 ФЗ-38"},
+        {"bank_id": "v04", "phrase": "лучший банк для бизнеса", "article": "п. 1 ч. 2 ст. 5 ФЗ-38"},
+        {"bank_id": "v05", "phrase": "вклад с повышенной ставкой до 25% годовых", "article": "ч. 7 ст. 5 ФЗ-38"},
+        {"bank_id": "v06", "phrase": "суперкешбэк до 100% каждый месяц", "article": "ч. 7 ст. 5 ФЗ-38"}
+      ],
+      "distractors": []
+    },
+    {
+      "id": "bench_medium_05", "file": "materials/bench_medium_05.txt", "length_tier": "medium", "chars": 900,
+      "expected_violations": [
+        {"bank_id": "v22", "phrase": "ювелирный бренд №1 в России", "article": "п. 1 ч. 3 ст. 5 ФЗ-38"},
+        {"bank_id": "v23", "phrase": "самые низкие цены в городе, дешевле, чем у конкурентов", "article": "п. 1 ч. 2 ст. 5 ФЗ-38"}
+      ],
+      "distractors": [
+        {"bank_id": "d07", "phrase": "широкий ассортимент товаров для всей семьи"}
+      ]
+    },
+    {
+      "id": "bench_long_01", "file": "materials/bench_long_01.txt", "length_tier": "long", "chars": 6139,
+      "expected_violations": [
+        {"bank_id": "v12", "phrase": "ЗПИФ является полноценным юридическим лицом", "article": "ч. 3 ст. 5 ФЗ-38 + ст. 10 ФЗ-156"},
+        {"bank_id": "v16", "phrase": "ЗПИФ окончательно станет основной формой владения крупными активами в России", "article": "ч. 3 ст. 5 ФЗ-38"},
+        {"bank_id": "v17", "phrase": "доходность отдельных фондов может превышать 25–30% годовых", "article": "Указание Банка России № 5609-У"},
+        {"bank_id": "v18", "phrase": "имущество, переданное в ЗПИФ, больше не может быть арестовано даже в случае банкротства", "article": "ч. 3 ст. 5 ФЗ-38"}
+      ],
+      "distractors": []
+    },
+    {
+      "id": "bench_long_02", "file": "materials/bench_long_02.txt", "length_tier": "medium", "chars": 1744,
+      "expected_violations": [
+        {"bank_id": "v11", "phrase": "гарантированную доходность за счёт арендных платежей", "article": "ч. 7 ст. 5 ФЗ-38"},
+        {"bank_id": "v14", "phrase": "активы ЗПИФ полностью недоступны для взыскания", "article": "ч. 3 ст. 5 ФЗ-38"},
+        {"bank_id": "v15", "phrase": "не обязан вести бухгалтерский учёт, раскрывать отчётность или проходить аудит", "article": "ч. 3 ст. 5 ФЗ-38"},
+        {"bank_id": "v28", "phrase": "квартиры с гарантированной доходностью от аренды 15% годовых", "article": "ч. 7 ст. 5 ФЗ-38"}
+      ],
+      "distractors": []
+    }
+  ]
+}
