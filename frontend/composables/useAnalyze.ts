@@ -1,4 +1,5 @@
 import type { Citation, ThinkingStep } from './useChat'
+import type { RiskFeedbackEntry } from './useAnalysisHistory'
 
 export interface AdRisk {
   fragment: string
@@ -26,6 +27,8 @@ const error = ref<string | null>(null)
 const materialText = ref<string>('')
 const materialTitle = ref<string>('')  // имя файла без расширения, либо title из истории
 const savedId = ref<string | null>(null)
+// Фидбэк пользователя по рискам сохранённого анализа (для гидрации карточек).
+const savedFeedback = ref<RiskFeedbackEntry[]>([])
 
 // Текущий AbortController стрима — для отмены при unmount / новом запросе / logout.
 let currentController: AbortController | null = null
@@ -66,6 +69,7 @@ export function useAnalyze() {
     materialText.value = ''
     materialTitle.value = ''
     savedId.value = null
+    savedFeedback.value = []
   }
 
   // На logout / 401 — сбрасываем состояние, чтобы новый юзер не видел чужие данные.
@@ -79,9 +83,11 @@ export function useAnalyze() {
     ad_text: string
     result: any
     citations?: any[]
+    feedback?: RiskFeedbackEntry[]
   }) {
     reset()
     savedId.value = payload.id
+    savedFeedback.value = payload.feedback || []
     materialText.value = payload.ad_text || ''
     materialTitle.value = payload.title || ''
     const r = (payload.result || {}) as Partial<AnalyzeResult>
@@ -248,6 +254,7 @@ export function useAnalyze() {
     materialText: readonly(materialText),
     materialTitle: readonly(materialTitle),
     savedId: readonly(savedId),
+    savedFeedback: readonly(savedFeedback),
     analyze,
     reset,
     abort,

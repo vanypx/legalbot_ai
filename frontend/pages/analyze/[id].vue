@@ -146,6 +146,8 @@
                   <RiskCard
                     :risk="risk"
                     :idx="result.risks?.indexOf(risk) ?? i"
+                    :analysis-id="(route.params.id as string) || currentAnalysisId || undefined"
+                    :initial-feedback="feedbackForRisk(result.risks?.indexOf(risk) ?? i)"
                     @jump-to-fragment="onJumpToFragment"
                   />
                 </div>
@@ -264,7 +266,12 @@ useHead({ title: 'Анализ рекламы' })
 
 const route = useRoute()
 const router = useRouter()
-const { result, citations, savedId, materialText, materialTitle, loadSaved, reset } = useAnalyze()
+const { result, citations, savedId, savedFeedback, materialText, materialTitle, loadSaved, reset } = useAnalyze()
+
+// Существующий фидбэк по риску (по его индексу) — для гидрации карточки.
+function feedbackForRisk(idx: number) {
+  return savedFeedback.value.find(f => f.risk_index === idx) || null
+}
 const { currentId: currentAnalysisId, loadOne } = useAnalysisHistory()
 
 const loading = ref(false)
@@ -371,6 +378,7 @@ onMounted(async () => {
         ad_text: data.ad_text,
         result: data.result,
         citations: data.citations,
+        feedback: data.feedback,
       })
       severityFilter.value = null
     } else {

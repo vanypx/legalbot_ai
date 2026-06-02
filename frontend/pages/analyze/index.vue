@@ -289,6 +289,7 @@
                   <RiskCard
                     :risk="risk"
                     :idx="result?.risks?.indexOf(risk) ?? i"
+                    :analysis-id="savedId || currentAnalysisId || undefined"
                     @jump-to-fragment="onJumpToFragment"
                   />
                 </div>

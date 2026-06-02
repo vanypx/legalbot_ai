@@ -16,14 +16,16 @@ type Module struct {
 
 func Wire(db *sql.DB, ragClient *ragclient.Client) *Module {
 	repo := repository.NewPostgresAnalysisRepository(db)
+	feedbackRepo := repository.NewPostgresRiskFeedbackRepository(db)
 
 	saveUC := usecase.NewSaveAnalysisUseCase(repo)
 	listUC := usecase.NewListAnalysesUseCase(repo)
-	getUC := usecase.NewGetAnalysisUseCase(repo)
+	getUC := usecase.NewGetAnalysisUseCase(repo, feedbackRepo)
 	deleteUC := usecase.NewDeleteAnalysisUseCase(repo)
+	feedbackUC := usecase.NewSubmitFeedbackUseCase(repo, feedbackRepo)
 
 	return &Module{
-		Handler:        handler.NewAnalysisHandler(listUC, getUC, deleteUC, ragClient),
+		Handler:        handler.NewAnalysisHandler(listUC, getUC, deleteUC, feedbackUC, ragClient),
 		SaveAnalysisUC: saveUC,
 	}
 }
