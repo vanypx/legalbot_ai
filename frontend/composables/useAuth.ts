@@ -179,7 +179,7 @@ export function useAuth() {
 
   function resolvePostAuthRedirect(nextPath?: unknown) {
     const safeNext = normalizeInternalPath(nextPath)
-    if (!safeNext || isAuthRoute(safeNext)) return '/chat'
+    if (!safeNext || isAuthRoute(safeNext)) return '/analyze'
     return safeNext
   }
 

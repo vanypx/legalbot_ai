@@ -104,6 +104,8 @@ func (h *AnalyzeHandler) handleAnalyzeStream(w http.ResponseWriter, r *http.Requ
 	if topK == "" {
 		topK = "10"
 	}
+	// CSV выбранных пользователем НПА-документов (пусто = все документы).
+	documentIDs := r.FormValue("document_ids")
 
 	var fileData io.Reader
 	var filename string
@@ -134,7 +136,7 @@ func (h *AnalyzeHandler) handleAnalyzeStream(w http.ResponseWriter, r *http.Requ
 	topKInt := 10
 	fmt.Sscanf(topK, "%d", &topKInt)
 
-	ragResp, err := h.ragClient.AnalyzeStream(ctx, text, fileData, filename, topKInt)
+	ragResp, err := h.ragClient.AnalyzeStream(ctx, text, fileData, filename, topKInt, documentIDs)
 	if err != nil {
 		writeSSE(w, flusher, map[string]any{"type": "error", "text": err.Error()})
 		fmt.Fprintf(w, "data: [DONE]\n\n")

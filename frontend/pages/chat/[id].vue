@@ -1,6 +1,6 @@
 <template>
   <div class="flex flex-col h-full bg-canvas">
-    <div ref="messagesRef" class="flex-1 overflow-y-auto px-4">
+    <div ref="messagesRef" class="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4">
       <div v-if="!messages.length" class="flex items-center justify-center h-full">
         <p class="text-[15px] text-ink-faint">Загрузка диалога...</p>
       </div>

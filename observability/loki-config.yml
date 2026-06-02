@@ -33,7 +33,9 @@ schema_config:
 limits_config:
   allow_structured_metadata: true
   volume_enabled: true
-  retention_period: 168h   # 7 дней — после этого удаляются
+  retention_period: 8760h  # 1 год — копим продуктовую статистику для диплома
+                           # (компактора с удалением тут нет → данные не стираются,
+                           # правка лишь снимает ограничение на глубину запроса)
 
 ruler:
   alertmanager_url: http://localhost:9093

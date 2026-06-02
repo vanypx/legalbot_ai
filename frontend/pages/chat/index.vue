@@ -1,6 +1,6 @@
 <template>
   <div class="flex flex-col h-full bg-canvas">
-    <div ref="messagesRef" class="flex-1 overflow-y-auto px-4">
+    <div ref="messagesRef" class="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4">
 
       <!-- Welcome screen — лого + категориальные карточки -->
       <div v-if="!messages.length" class="flex flex-col items-center justify-center min-h-full gap-8 py-12">

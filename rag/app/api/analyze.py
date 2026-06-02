@@ -16,6 +16,7 @@ from app.core.retrieval import HybridRetriever, SearchResult
 from app.dependencies import get_llm, get_retriever, get_vector_repo
 from app.llm.base import LLMProvider
 from app.prompts.advertising import (
+    AD_ANALYSIS_SUPPLEMENTARY_BLOCK,
     AD_ANALYSIS_SYSTEM_PROMPT,
     AD_ANALYSIS_USER_TEMPLATE,
     AD_CLASSIFY_SYSTEM_PROMPT,
@@ -42,6 +43,17 @@ CLASSIFY_FULL_LEN = 12_000
 # Лимит размера загружаемого файла. Возвращается 413 при превышении.
 # Должен соответствовать UI-подписи в frontend/pages/analyze/index.vue.
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 МБ
+
+# ─── Подбор НПА при выборе документов пользователем (см. план) ───
+# Активны ТОЛЬКО когда пользователь явно выбрал документы. Пустой выбор →
+# обычный путь (fetch_by_articles по всей базе), эти константы не задействованы.
+NPA_CONTEXT_CHAR_BUDGET = 20_000   # общий символьный бюджет НПА-контекста
+WHOLE_DOC_CHAR_BUDGET = 8_000      # не-статейный док ≤ этого → берём целиком (authoritative)
+SCOPED_DOC_CHAR_CAP = 6_000        # кап на scoped-куски одного большого не-статейного дока
+SCOPED_RETRIEVAL_TOP_K = 6         # сколько кусков тянуть из большого не-статейного дока
+# Косинусные пороги (vector_cosine_ops, score в [0..1]); подбираются эмпирически.
+SCOPED_RETRIEVAL_MIN_SCORE = 0.45  # кусок ниже порога — не берём (шум)
+DOC_RELEVANCE_FLOOR = 0.45         # лучший кусок дока ниже — док нерелевантен материалу, пропускаем целиком
 
 
 def _build_classify_snippet(ad_text: str) -> str:
@@ -475,6 +487,7 @@ async def _fetch_missing_for_risks(
     repo: VectorRepository,
     risks: list[dict],
     already: list[SearchResult],
+    document_ids: list[str] | None = None,
 ) -> list[SearchResult]:
     """Догружает из БД статьи, на которые ссылаются риски, но которых нет в already.
 
@@ -482,6 +495,9 @@ async def _fetch_missing_for_risks(
     в _build_all_citations найдёт 0 источников при непустом списке рисков. Этот
     хелпер закрывает разрыв. Использует multi-parser — догружаем ВСЕ упомянутые
     в риске статьи, а не только первую (риск может ссылаться на несколько норм).
+
+    document_ids — при активном выборе НПА догрузка тоже скоупится по выбранным
+    документам, иначе Stage 2 протащил бы статью из невыбранного дока в обход whitelist.
     """
     if not risks:
         return []
@@ -498,7 +514,7 @@ async def _fetch_missing_for_risks(
     if not needed:
         return []
     target_articles = [{"law": law, "article": article} for (law, article) in needed]
-    extra = await repo.fetch_by_articles(target_articles)
+    extra = await repo.fetch_by_articles(target_articles, document_ids=document_ids)
     logger.info(
         "[ANALYZE] refetched %d articles for risks: %s",
         len({(r.meta.get("law"), r.meta.get("article")) for r in extra}),
@@ -518,6 +534,11 @@ def _parse_law_reference_segment(segment: str) -> tuple[str | None, str | None]:
     """
     if not segment:
         return (None, None)
+    # LLM часто пишет "ФЗ‑38" с юникод-дефисом/тире (U+2010..U+2014, U+2212), а не
+    # ASCII '-'. Без нормализации law-regex не находит номер закона → ссылка не
+    # парсится → пустой referenced в _build_all_citations → fallback вываливает ВСЕ
+    # загруженные статьи (6 цитат на 2 риска). Приводим тире к ASCII '-'.
+    segment = re.sub(r"[‐‑‒–—−]", "-", segment)
     article_m = re.search(r"ст\.?\s*(\d+(?:[.\-]\d+)?)", segment, re.IGNORECASE)
     law_m = re.search(r"ФЗ[-\s№]*(\d+)|(\d+)-ФЗ", segment, re.IGNORECASE)
     article = re.sub(r"[^\d]", "", article_m.group(1)) if article_m else None
@@ -591,33 +612,63 @@ def _chunk_law_article_key(meta: dict) -> tuple[str, str]:
     return (law_num, article_num)
 
 
+def _flat_doc_referenced(label: str, risk_blob: str) -> bool:
+    """True, если не-статейный источник реально упомянут в тексте рисков.
+
+    Матчим по коду-идентификатору документа (напр. «5609-у», «590-п») либо по
+    значимому слову названия. Нужно, потому что LLM ссылается на такие документы
+    прозой («Указание … п.X»), а `_parse_law_references_all` ловит только «ст. N».
+    Источник, который модель не упомянула, в цитаты не попадает → шум не течёт.
+    """
+    lab = (label or "").lower()
+    if not lab or not risk_blob:
+        return False
+    codes = [c for c in re.findall(r"\d{2,}[-/]?[а-яёa-z]{0,4}", lab) if len(c) >= 3]
+    if any(code in risk_blob for code in codes):
+        return True
+    return any(w in risk_blob for w in re.findall(r"[а-яёa-z]{6,}", lab))
+
+
 def _build_all_citations(
     mandatory: list[SearchResult],
     risks: list[dict] | None = None,
 ) -> list[CitationResponse]:
-    """Build citation list — ОДИН источник = ОДНА статья (склеенная целиком).
+    """Build citation list — ОДИН источник = ОДНА статья / ОДИН не-статейный документ.
 
-    Чанки группируются по нормализованному ключу (law_num, article_num) и
-    склеиваются `_reconstruct_article` в непрерывный текст. Юзер видит одну
-    карточку на статью, а не N обрывков. Фильтр оставляет только статьи на
-    которые реально ссылаются риски (multi-parser ловит несколько норм в строке).
+    Статейные чанки группируются по (law_num, article_num) и склеиваются
+    `_reconstruct_article`; фильтр оставляет только статьи, на которые реально
+    ссылаются риски. Не-статейные (flat) чанки группируются по document_id и
+    включаются ТОЛЬКО если документ реально упомянут в риске (см. _flat_doc_referenced).
     """
     referenced: set[tuple[str, str]] = set()
+    risk_blob_parts: list[str] = []
     for risk in risks or []:
         if not isinstance(risk, dict):
             continue
         for parsed in _parse_law_references_all(risk.get("law_reference", "")):
             referenced.add(parsed)
+        risk_blob_parts.append(
+            (str(risk.get("law_reference", "")) + " " + str(risk.get("description", ""))).lower()
+        )
+    risk_blob = " ".join(risk_blob_parts)
 
-    # Группируем по (law_num, article_num), сохраняя порядок первого появления.
-    groups: dict[tuple[str, str], list[SearchResult]] = {}
-    order: list[tuple[str, str]] = []
+    # Разделяем на статейные (есть номер статьи) и не-статейные (flat).
+    art_groups: dict[tuple[str, str], list[SearchResult]] = {}
+    art_order: list[tuple[str, str]] = []
+    flat_groups: dict[str, list[SearchResult]] = {}
+    flat_order: list[str] = []
     for r in mandatory:
         k = _chunk_law_article_key(r.meta)
-        if k not in groups:
-            groups[k] = []
-            order.append(k)
-        groups[k].append(r)
+        if k[1]:  # есть номер статьи → статейный источник
+            if k not in art_groups:
+                art_groups[k] = []
+                art_order.append(k)
+            art_groups[k].append(r)
+        else:  # не-статейный → группируем по документу
+            if r.document_id not in flat_groups:
+                flat_groups[r.document_id] = []
+                flat_order.append(r.document_id)
+            flat_groups[r.document_id].append(r)
 
     def _make(chunks: list[SearchResult]) -> CitationResponse:
         first = chunks[0]
@@ -629,13 +680,124 @@ def _build_all_citations(
             meta=first.meta,
         )
 
+    # Статейные: только реально упомянутые в рисках (fallback на все при битом law_reference).
+    article_cites: list[CitationResponse] = []
     if referenced:
-        result = [_make(groups[k]) for k in order if k in referenced]
-        if result:
-            return result
-        # Битый law_reference от LLM → fallback на все статьи mandatory.
+        article_cites = [_make(art_groups[k]) for k in art_order if k in referenced]
+    if not article_cites:
+        article_cites = [_make(art_groups[k]) for k in art_order]
 
-    return [_make(groups[k]) for k in order]
+    # Не-статейные: только если документ реально упомянут в риске.
+    flat_cites = [
+        _make(flat_groups[d]) for d in flat_order
+        if _flat_doc_referenced(flat_groups[d][0].meta.get("law", ""), risk_blob)
+    ]
+
+    return article_cites + flat_cites
+
+
+def _parse_document_ids(raw: str | None) -> list[str]:
+    """CSV из UUID выбранных пользователем документов → список. Пусто = выбора нет (все доки)."""
+    if not raw:
+        return []
+    return [s.strip() for s in raw.split(",") if s.strip()]
+
+
+def _scoped_query(classification: dict, ad_text: str) -> str:
+    """Компактный запрос для семантического поиска внутри выбранных доков.
+
+    Берём search_queries классификатора (они про реальные claim'ы рекламы);
+    fallback — начало текста. НЕ эмбеддим весь 50k-материал.
+    """
+    queries = classification.get("search_queries") or []
+    q = " ".join(str(x) for x in queries if x).strip()
+    return q or ad_text[:500]
+
+
+def _build_supplementary_context(chunks: list[SearchResult]) -> str:
+    """Hedged-контекст из семантически найденных кусков — группируем по документу,
+    помечаем заголовком (meta.law = title после ingest)."""
+    groups: dict[str, list[SearchResult]] = {}
+    order: list[str] = []
+    for c in chunks:
+        if c.document_id not in groups:
+            groups[c.document_id] = []
+            order.append(c.document_id)
+        groups[c.document_id].append(c)
+    parts: list[str] = []
+    for i, doc_id in enumerate(order, 1):
+        cs = groups[doc_id]
+        label = cs[0].meta.get("law") or cs[0].meta.get("title") or "Документ"
+        body = "\n\n".join(c.content for c in cs)
+        parts.append(f"[Д{i}] {label}\n{body}")
+    return "\n\n---\n\n".join(parts)
+
+
+async def _gather_mandatory(
+    repo: VectorRepository,
+    retriever: HybridRetriever,
+    classification: dict,
+    ad_text: str,
+    document_ids: list[str],
+) -> tuple[list[SearchResult], list[SearchResult], list[str]]:
+    """Собирает НПА-контекст для Stage 2. Возвращает (authoritative, supplementary, notices):
+
+      - authoritative — точный контекст: статьи по номеру (Путь A) + маленькие
+        выбранные не-статейные доки целиком; идёт в mandatory_context как авторитет;
+      - supplementary — семантически найденные куски больших не-статейных доков;
+        идут в отдельную hedged-секцию;
+      - notices — мягкие уведомления для UI (напр. док пропущен как нерелевантный).
+
+    ИНВАРИАНТ: при пустом document_ids — это сегодняшний fetch_by_articles, а
+    supplementary/notices пусты → обычный анализ не меняется.
+    """
+    target_articles = classification.get("target_articles", [])
+    if not document_ids:
+        return await repo.fetch_by_articles(target_articles), [], []
+
+    structures = await repo.get_documents_structure(document_ids)
+    article_ids = [d for d in document_ids if structures.get(d, {}).get("has_articles")]
+    flat_ids = [d for d in document_ids if d in structures and not structures[d]["has_articles"]]
+
+    # Путь A — статьи по номеру, только из выбранных статейных доков.
+    authoritative: list[SearchResult] = (
+        await repo.fetch_by_articles(target_articles, document_ids=article_ids)
+        if article_ids else []
+    )
+    supplementary: list[SearchResult] = []
+    notices: list[str] = []
+
+    used = sum(len(c.content) for c in authoritative)
+    query = _scoped_query(classification, ad_text)
+
+    # Путь B — не-статейные доки. Сначала маленькие (целиком, влезает больше),
+    # затем большие (scoped-поиск с гейтом релевантности).
+    for doc_id in sorted(flat_ids, key=lambda d: structures[d]["total_chars"]):
+        info = structures[doc_id]
+        title = info.get("title") or "документ"
+        remaining = NPA_CONTEXT_CHAR_BUDGET - used - sum(len(c.content) for c in supplementary)
+        if remaining <= 0:
+            break
+        if info["total_chars"] <= WHOLE_DOC_CHAR_BUDGET and info["total_chars"] <= remaining:
+            chunks = await repo.fetch_document_chunks([doc_id])
+            authoritative.extend(chunks)
+            used += sum(len(c.content) for c in chunks)
+            continue
+        # Большой не-статейный док → scoped семантический поиск + защита от шума.
+        hits = await retriever.dense_scoped(query, SCOPED_RETRIEVAL_TOP_K, [doc_id])
+        top_score = hits[0].score if hits else 0.0
+        if top_score < DOC_RELEVANCE_FLOOR:
+            notices.append(f"Документ «{title}» не относится к материалу — пропущен")
+            logger.info("[ANALYZE] doc %r skipped: relevance %.3f < floor %.2f",
+                        title, top_score, DOC_RELEVANCE_FLOOR)
+            continue
+        budget = min(remaining, SCOPED_DOC_CHAR_CAP)
+        for h in hits:
+            if h.score < SCOPED_RETRIEVAL_MIN_SCORE or len(h.content) > budget:
+                break
+            supplementary.append(h)
+            budget -= len(h.content)
+    return authoritative, supplementary, notices
 
 
 @router.post("", response_model=AnalyzeResponse)
@@ -643,6 +805,7 @@ async def analyze(
     text: str | None = Form(default=None),
     file: UploadFile | None = File(default=None),
     top_k: int = Form(default=5),
+    document_ids: str = Form(default=""),
     retriever: HybridRetriever = Depends(get_retriever),
     repo: VectorRepository = Depends(get_vector_repo),
     llm: LLMProvider = Depends(get_llm),
@@ -652,9 +815,12 @@ async def analyze(
     if len(ad_text) > MAX_AD_TEXT_LEN:
         ad_text = ad_text[:MAX_AD_TEXT_LEN]
 
+    selected_doc_ids = _parse_document_ids(document_ids)
     classification = await _classify_ad(llm, ad_text)
 
-    mandatory = await repo.fetch_by_articles(classification.get("target_articles", []))
+    mandatory, supplementary, _notices = await _gather_mandatory(
+        repo, retriever, classification, ad_text, selected_doc_ids
+    )
     mandatory_ctx = _build_structured_context(mandatory)
 
     checklist_str = _format_checklist(classification.get("checklist", []))
@@ -668,6 +834,12 @@ async def analyze(
         ad_text=ad_text,
         mandatory_context=mandatory_ctx,
     )
+    # Hedged-блок добавляется ТОЛЬКО при наличии supplementary → при пустом
+    # выборе документов промпт байт-в-байт прежний (инвариант H4).
+    if supplementary:
+        user_msg += AD_ANALYSIS_SUPPLEMENTARY_BLOCK.format(
+            supplementary_context=_build_supplementary_context(supplementary)
+        )
 
     logger.info(
         "[ANALYZE] material_kind=%s category=%s mandatory_articles=%d",
@@ -694,14 +866,14 @@ async def analyze(
     )
 
     # Догружаем статьи, упомянутые в рисках, но отсутствующие в mandatory.
-    extra_chunks = await _fetch_missing_for_risks(repo, risks, mandatory)
+    extra_chunks = await _fetch_missing_for_risks(repo, risks, mandatory, document_ids=selected_doc_ids)
     full_mandatory = list(mandatory) + extra_chunks
 
     return AnalyzeResponse(
         risks=risks,
         summary=parsed.get("summary", raw),
         overall_risk_level=parsed.get("overall_risk_level", "unknown"),
-        citations=_build_all_citations(full_mandatory, risks),
+        citations=_build_all_citations(full_mandatory + supplementary, risks),
     )
 
 
@@ -710,6 +882,7 @@ async def analyze_stream(
     text: str | None = Form(default=None),
     file: UploadFile | None = File(default=None),
     top_k: int = Form(default=5),
+    document_ids: str = Form(default=""),
     retriever: HybridRetriever = Depends(get_retriever),
     repo: VectorRepository = Depends(get_vector_repo),
     llm: LLMProvider = Depends(get_llm),
@@ -718,6 +891,7 @@ async def analyze_stream(
     ad_text = await _resolve_ad_text(text, file)
     if len(ad_text) > MAX_AD_TEXT_LEN:
         ad_text = ad_text[:MAX_AD_TEXT_LEN]
+    selected_doc_ids = _parse_document_ids(document_ids)
 
     async def generate():
         # Таймер для эксперимента H3: middleware обрезает время на возврате
@@ -736,7 +910,11 @@ async def analyze_stream(
         thinking_label = _humanize_classification(classification)
         yield _event({"type": "thinking", "text": f"{thinking_label}. Загружаю нормативные акты..."})
 
-        mandatory = await repo.fetch_by_articles(classification.get("target_articles", []))
+        mandatory, supplementary, notices = await _gather_mandatory(
+            repo, retriever, classification, ad_text, selected_doc_ids
+        )
+        for note in notices:
+            yield _event({"type": "thinking", "text": note})
         total = len({(r.meta.get("law", ""), r.meta.get("article", "")) for r in mandatory})
         yield _event({"type": "thinking", "text": f"Загружено {total} статей. Анализирую на соответствие..."})
 
@@ -759,6 +937,10 @@ async def analyze_stream(
             ad_text=ad_text,
             mandatory_context=mandatory_ctx,
         )
+        if supplementary:
+            user_msg += AD_ANALYSIS_SUPPLEMENTARY_BLOCK.format(
+                supplementary_context=_build_supplementary_context(supplementary)
+            )
 
         # Per-risk streaming: каждый завершённый объект из массива risks летит
         # на фронт как отдельное `risk`-событие, юзер видит карточки появляющимися
@@ -796,10 +978,10 @@ async def analyze_stream(
         }})
 
         # Догружаем статьи, упомянутые в рисках, но отсутствующие в выгруженных чанках.
-        extra_chunks = await _fetch_missing_for_risks(repo, risks, mandatory)
+        extra_chunks = await _fetch_missing_for_risks(repo, risks, mandatory, document_ids=selected_doc_ids)
         full_mandatory = list(mandatory) + extra_chunks
 
-        citations_data = [c.model_dump() for c in _build_all_citations(full_mandatory, risks)]
+        citations_data = [c.model_dump() for c in _build_all_citations(full_mandatory + supplementary, risks)]
         yield _event({"type": "citations", "data": citations_data})
         yield "data: [DONE]\n\n"
 

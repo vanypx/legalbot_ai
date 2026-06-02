@@ -6,6 +6,7 @@ from typing import AsyncIterator
 
 from openai import AsyncOpenAI
 
+from app.config import settings
 from app.llm.base import LLMProvider
 
 logger = logging.getLogger(__name__)
@@ -36,9 +37,9 @@ class AliceProvider(LLMProvider):
                 {"role": "user", "content": user},
             ],
             max_tokens=max_tokens,
-            # Аналитическая задача — нужна стабильность, а не творчество.
-            # 0.2 даёт «почти детерминированно, но не зашорено».
-            temperature=0.2,
+            # Аналитическая задача — нужна воспроизводимость вердикта.
+            # temperature берётся из конфига (по умолчанию 0.0 = жадная генерация).
+            temperature=settings.llm_temperature,
         )
         content = resp.choices[0].message.content or ""
         usage = getattr(resp, "usage", None)
@@ -65,7 +66,7 @@ class AliceProvider(LLMProvider):
                 {"role": "user", "content": user},
             ],
             stream=True,
-            temperature=0.2,  # такая же стабильность, как в complete()
+            temperature=settings.llm_temperature,  # как в complete()
         ) as resp:
             async for chunk in resp:
                 if not chunk.choices:

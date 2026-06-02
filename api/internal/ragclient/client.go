@@ -153,7 +153,7 @@ func (c *Client) AnswerStream(ctx context.Context, query string, topK int) (*htt
 
 // AnalyzeStream sends ad text (and optionally a file) to POST /analyze/stream
 // as multipart/form-data and returns the raw SSE response.
-func (c *Client) AnalyzeStream(ctx context.Context, text string, fileData io.Reader, filename string, topK int) (*http.Response, error) {
+func (c *Client) AnalyzeStream(ctx context.Context, text string, fileData io.Reader, filename string, topK int, documentIDs string) (*http.Response, error) {
 	pr, pw := io.Pipe()
 	w := multipart.NewWriter(pw)
 	contentType := w.FormDataContentType()
@@ -182,6 +182,13 @@ func (c *Client) AnalyzeStream(ctx context.Context, text string, fileData io.Rea
 		if err := w.WriteField("top_k", fmt.Sprintf("%d", topK)); err != nil {
 			_ = pw.CloseWithError(fmt.Errorf("write top_k field: %w", err))
 			return
+		}
+		// document_ids — CSV выбранных пользователем НПА (опционально).
+		if documentIDs != "" {
+			if err := w.WriteField("document_ids", documentIDs); err != nil {
+				_ = pw.CloseWithError(fmt.Errorf("write document_ids field: %w", err))
+				return
+			}
 		}
 	}()
 

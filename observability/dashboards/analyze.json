@@ -1,0 +1,84 @@
+{
+  "uid": "legalbot-analyze",
+  "title": "LegalBot · Анализ рекламы",
+  "tags": ["legalbot", "analyze"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Анализов за период",
+      "gridPos": { "h": 4, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "area" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "instant",
+          "expr": "sum(count_over_time({service=\"rag\"} | json | __error__=\"\" | msg=\"analyze_total_ms\" [$__range]))" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "p95 анализа, RAG (мс)",
+      "gridPos": { "h": 4, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "area" },
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "instant",
+          "expr": "quantile_over_time(0.95, {service=\"rag\"} | json | __error__=\"\" | msg=\"analyze_total_ms\" | keep total_ms | unwrap total_ms [$__range])" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Latency анализа — RAG end-to-end (мс)",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 4 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "fieldConfig": { "defaults": { "unit": "ms", "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 8, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range", "legendFormat": "p50",
+          "expr": "quantile_over_time(0.50, {service=\"rag\"} | json | __error__=\"\" | msg=\"analyze_total_ms\" | keep total_ms | unwrap total_ms [$__auto])" },
+        { "refId": "B", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range", "legendFormat": "p95",
+          "expr": "quantile_over_time(0.95, {service=\"rag\"} | json | __error__=\"\" | msg=\"analyze_total_ms\" | keep total_ms | unwrap total_ms [$__auto])" },
+        { "refId": "C", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range", "legendFormat": "p99",
+          "expr": "quantile_over_time(0.99, {service=\"rag\"} | json | __error__=\"\" | msg=\"analyze_total_ms\" | keep total_ms | unwrap total_ms [$__auto])" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Объём анализов",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 13 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "drawStyle": "bars", "fillOpacity": 60 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "single" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range", "legendFormat": "анализов",
+          "expr": "sum(count_over_time({service=\"rag\"} | json | __error__=\"\" | msg=\"analyze_total_ms\" [$__auto]))" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "p95: API /analyze/stream vs RAG end-to-end (мс)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 13 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "fieldConfig": { "defaults": { "unit": "ms", "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 8, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range", "legendFormat": "API /analyze/stream",
+          "expr": "quantile_over_time(0.95, {service=\"api\"} | json | __error__=\"\" | msg=\"http_request\" | path=\"/api/analyze/stream\" | keep duration_ms | unwrap duration_ms [$__auto])" },
+        { "refId": "B", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range", "legendFormat": "RAG end-to-end",
+          "expr": "quantile_over_time(0.95, {service=\"rag\"} | json | __error__=\"\" | msg=\"analyze_total_ms\" | keep total_ms | unwrap total_ms [$__auto])" }
+      ]
+    }
+  ]
+}

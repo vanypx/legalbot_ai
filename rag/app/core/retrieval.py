@@ -67,6 +67,21 @@ class HybridRetriever:
         logger.debug("Hybrid search returned %d results for query: %.60s", len(results), query)
         return results
 
+    async def dense_scoped(
+        self, query: str, top_k: int, document_ids: list[str]
+    ) -> list[SearchResult]:
+        """Плотный (косинусный) поиск, ограниченный набором документов.
+
+        Возвращает результаты с СЫРЫМ косинусным score (в [0..1]) — в отличие от
+        `search`, где RRF нормализует score и теряет абсолютную шкалу. Сырой
+        косинус нужен для порога релевантности и гейта документа в scoped-подборе
+        не-статейных НПА (см. analyze._gather_mandatory).
+        """
+        if not document_ids:
+            return []
+        embedding = await self._embedder.embed_query(query)
+        return await self._repo.dense_search(embedding, top_k, document_ids=document_ids)
+
 
 async def _gather_searches(repo, embedding: np.ndarray, query: str, top_k: int):
     import asyncio

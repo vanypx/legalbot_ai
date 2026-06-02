@@ -49,6 +49,7 @@
               <option value="kodeks">Кодекс</option>
               <option value="fz">Федеральный закон</option>
               <option value="postanovlenie">Постановление</option>
+              <option value="ukazanie">Указание / Положение ЦБ</option>
               <option value="other">Другой</option>
             </select>
           </div>
@@ -211,7 +212,7 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 function docTypeLabel(type: string) {
-  return ({ kodeks: 'Кодекс', fz: 'ФЗ', postanovlenie: 'Постановление', other: 'Другой' } as Record<string, string>)[type] ?? type
+  return ({ kodeks: 'Кодекс', fz: 'ФЗ', postanovlenie: 'Постановление', ukazanie: 'Указание ЦБ', other: 'Другой' } as Record<string, string>)[type] ?? type
 }
 
 async function upload() {
