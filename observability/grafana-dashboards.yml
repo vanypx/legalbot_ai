@@ -1,0 +1,16 @@
+# Auto-provisioning дашбордов: Grafana при старте подхватывает JSON-файлы
+# из каталога options.path. Сам каталог с JSON отделён от каталога с этим
+# yml — иначе Grafana попыталась бы загрузить yml как дашборд.
+apiVersion: 1
+
+providers:
+  - name: legalbot
+    orgId: 1
+    folder: LegalBot
+    type: file
+    disableDeletion: false
+    editable: true
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/dashboards
+      foldersFromFilesStructure: false

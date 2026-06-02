@@ -1,0 +1,126 @@
+{
+  "uid": "legalbot-product",
+  "title": "LegalBot · Продуктовые метрики",
+  "tags": ["legalbot", "product"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Запросов за период",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "area" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "instant",
+          "expr": "sum(count_over_time({service=\"api\"} | json | __error__=\"\" | msg=\"http_request\" [$__range]))" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "p95 latency (за период)",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "area" },
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "instant",
+          "expr": "quantile_over_time(0.95, {service=\"api\"} | json | __error__=\"\" | msg=\"http_request\" | keep duration_ms | unwrap duration_ms [$__range])" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Ошибки 5xx",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "area" },
+      "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "instant",
+          "expr": "sum(count_over_time({service=\"api\"} | json | __error__=\"\" | msg=\"http_request\" | status>=500 [$__range]))" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Ошибки 4xx",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "area" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "instant",
+          "expr": "sum(count_over_time({service=\"api\"} | json | __error__=\"\" | msg=\"http_request\" | status>=400 | status<500 [$__range]))" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Latency API — перцентили (мс)",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 4 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "fieldConfig": { "defaults": { "unit": "ms", "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 8, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range", "legendFormat": "p50",
+          "expr": "quantile_over_time(0.50, {service=\"api\"} | json | __error__=\"\" | msg=\"http_request\" | keep duration_ms | unwrap duration_ms [$__auto])" },
+        { "refId": "B", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range", "legendFormat": "p95",
+          "expr": "quantile_over_time(0.95, {service=\"api\"} | json | __error__=\"\" | msg=\"http_request\" | keep duration_ms | unwrap duration_ms [$__auto])" },
+        { "refId": "C", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range", "legendFormat": "p99",
+          "expr": "quantile_over_time(0.99, {service=\"api\"} | json | __error__=\"\" | msg=\"http_request\" | keep duration_ms | unwrap duration_ms [$__auto])" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Запросы по классам статуса",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 13 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "drawStyle": "bars", "fillOpacity": 60, "stacking": { "mode": "normal" } } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range", "legendFormat": "2xx",
+          "expr": "sum(count_over_time({service=\"api\"} | json | __error__=\"\" | msg=\"http_request\" | status>=200 | status<300 [$__auto]))" },
+        { "refId": "B", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range", "legendFormat": "4xx",
+          "expr": "sum(count_over_time({service=\"api\"} | json | __error__=\"\" | msg=\"http_request\" | status>=400 | status<500 [$__auto]))" },
+        { "refId": "C", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range", "legendFormat": "5xx",
+          "expr": "sum(count_over_time({service=\"api\"} | json | __error__=\"\" | msg=\"http_request\" | status>=500 [$__auto]))" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Latency p95 по ключевым эндпоинтам (мс)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 13 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "fieldConfig": { "defaults": { "unit": "ms", "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 8, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range", "legendFormat": "analyze/stream",
+          "expr": "quantile_over_time(0.95, {service=\"api\"} | json | __error__=\"\" | msg=\"http_request\" | path=\"/api/analyze/stream\" | keep duration_ms | unwrap duration_ms [$__auto])" },
+        { "refId": "B", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range", "legendFormat": "chat/ask",
+          "expr": "quantile_over_time(0.95, {service=\"api\"} | json | __error__=\"\" | msg=\"http_request\" | path=\"/api/chat/ask/stream\" | keep duration_ms | unwrap duration_ms [$__auto])" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "logs",
+      "title": "Медленные запросы (> 5 c)",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 21 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": { "showTime": true, "sortOrder": "Descending", "wrapLogMessage": true },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "loki" }, "queryType": "range",
+          "expr": "{service=\"api\"} | json | __error__=\"\" | msg=\"http_request\" | duration_ms > 5000 | line_format \"{{.method}} {{.path}} {{.status}} {{.duration_ms}}ms uid={{.user_id}}\"" }
+      ]
+    }
+  ]
+}
