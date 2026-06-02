@@ -13,6 +13,14 @@ export interface AnalysisListItem {
   created_at: string
 }
 
+// Фидбэк текущего пользователя по риску — для гидрации карточек при загрузке.
+export interface RiskFeedbackEntry {
+  risk_index: number
+  rating?: 'up' | 'down' | ''
+  label?: string
+  comment?: string
+}
+
 export interface AnalysisFull {
   id: string
   title: string
@@ -20,6 +28,7 @@ export interface AnalysisFull {
   result: any
   citations: any[]
   created_at: string
+  feedback?: RiskFeedbackEntry[]
 }
 
 const items = ref<AnalysisListItem[]>([])

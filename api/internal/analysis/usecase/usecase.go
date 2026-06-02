@@ -165,21 +165,31 @@ func (uc *ListAnalysesUseCase) Execute(ctx context.Context, userID uuid.UUID, li
 
 // ─── Get ─────────────────────────────────────────────────────────────
 
+// RiskFeedbackItem — фидбэк текущего пользователя по риску (для гидрации UI).
+type RiskFeedbackItem struct {
+	RiskIndex int    `json:"risk_index"`
+	Rating    string `json:"rating,omitempty"`
+	Label     string `json:"label,omitempty"`
+	Comment   string `json:"comment,omitempty"`
+}
+
 type GetResponse struct {
-	ID        uuid.UUID       `json:"id"`
-	Title     string          `json:"title"`
-	AdText    string          `json:"ad_text"`
-	Result    json.RawMessage `json:"result"`
-	Citations json.RawMessage `json:"citations"`
-	CreatedAt time.Time       `json:"created_at"`
+	ID        uuid.UUID          `json:"id"`
+	Title     string             `json:"title"`
+	AdText    string             `json:"ad_text"`
+	Result    json.RawMessage    `json:"result"`
+	Citations json.RawMessage    `json:"citations"`
+	CreatedAt time.Time          `json:"created_at"`
+	Feedback  []RiskFeedbackItem `json:"feedback"`
 }
 
 type GetAnalysisUseCase struct {
-	repo domain.AdAnalysisRepository
+	repo     domain.AdAnalysisRepository
+	feedback domain.RiskFeedbackRepository
 }
 
-func NewGetAnalysisUseCase(repo domain.AdAnalysisRepository) *GetAnalysisUseCase {
-	return &GetAnalysisUseCase{repo: repo}
+func NewGetAnalysisUseCase(repo domain.AdAnalysisRepository, feedback domain.RiskFeedbackRepository) *GetAnalysisUseCase {
+	return &GetAnalysisUseCase{repo: repo, feedback: feedback}
 }
 
 func (uc *GetAnalysisUseCase) Execute(ctx context.Context, id, userID uuid.UUID) (*GetResponse, error) {
@@ -190,6 +200,21 @@ func (uc *GetAnalysisUseCase) Execute(ctx context.Context, id, userID uuid.UUID)
 	if a.UserID != userID {
 		return nil, ErrForbidden
 	}
+
+	fbs, err := uc.feedback.ListByAnalysis(ctx, id, userID)
+	if err != nil {
+		return nil, err
+	}
+	feedback := make([]RiskFeedbackItem, 0, len(fbs))
+	for _, f := range fbs {
+		feedback = append(feedback, RiskFeedbackItem{
+			RiskIndex: f.RiskIndex,
+			Rating:    f.Rating,
+			Label:     f.Label,
+			Comment:   f.Comment,
+		})
+	}
+
 	return &GetResponse{
 		ID:        a.ID,
 		Title:     a.Title,
@@ -197,6 +222,7 @@ func (uc *GetAnalysisUseCase) Execute(ctx context.Context, id, userID uuid.UUID)
 		Result:    a.Result,
 		Citations: a.Citations,
 		CreatedAt: a.CreatedAt,
+		Feedback:  feedback,
 	}, nil
 }
 
