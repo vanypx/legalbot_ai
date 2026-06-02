@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     # При false остаётся только стандартный json.loads без bracket_slice/regex/retry.
     analyze_recovery_enabled: bool = True
 
+    # Температура LLM. 0.0 = жадная генерация: максимальная воспроизводимость
+    # ответа на одинаковый вход (для комплаенс-вердикта это важнее «креатива»).
+    # Можно поднять через env (LLM_TEMPERATURE) для экспериментов — H4 измерялся
+    # при 0.2.
+    llm_temperature: float = 0.0
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 

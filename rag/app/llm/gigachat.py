@@ -9,6 +9,7 @@ from typing import AsyncIterator
 import httpx
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
+from app.config import settings
 from app.llm.base import LLMProvider
 
 logger = logging.getLogger(__name__)
@@ -85,7 +86,7 @@ class GigaChatProvider(LLMProvider):
                         "max_tokens": max_tokens,
                         # Аналитическая задача — стабильность важнее «творчества».
                         # GigaChat default ~0.87, явно занижаем до 0.2.
-                        "temperature": 0.2,
+                        "temperature": settings.llm_temperature,
                         "stream": False,
                     },
                 )
@@ -127,7 +128,7 @@ class GigaChatProvider(LLMProvider):
                         {"role": "system", "content": system},
                         {"role": "user", "content": user},
                     ],
-                    "temperature": 0.2,  # такая же стабильность, как в complete()
+                    "temperature": settings.llm_temperature,  # как в complete()
                     "stream": True,
                 },
             ) as resp:
