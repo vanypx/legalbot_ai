@@ -1,7 +1,7 @@
 <template>
   <div class="h-full flex flex-col bg-canvas overflow-hidden">
 
-    <div class="flex-1 overflow-y-auto px-6 py-6">
+    <div class="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-6 py-6">
       <div class="max-w-[1280px] mx-auto flex flex-col gap-5">
 
         <!-- ─── Header strip ─────────────────────────────────────── -->

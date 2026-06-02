@@ -13,9 +13,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return navigateTo(auth.resolvePostAuthRedirect(to.query.next), { replace: true })
   }
 
-  // Корень "/" — это не самостоятельный раздел, чат живёт на /chat.
+  // Корень "/" — это не самостоятельный раздел; страница по умолчанию — анализ.
   // Редирект делаем тут, чтобы избежать промежуточной пустой страницы.
   if (to.path === '/') {
-    return navigateTo('/chat', { replace: true })
+    return navigateTo('/analyze', { replace: true })
   }
 })

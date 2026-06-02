@@ -6,7 +6,7 @@
       <div class="progress-bar h-full bg-brand" />
     </div>
 
-    <div class="flex-1 overflow-y-auto px-6 py-6">
+    <div class="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-6 py-6">
       <div class="max-w-[1280px] mx-auto flex flex-col gap-5">
 
         <!-- ─── Header strip ─────────────────────────────────────── -->
@@ -118,6 +118,76 @@
                 </svg>
                 <span>PDF, DOCX или TXT — до 10 МБ</span>
               </template>
+            </div>
+
+            <!-- Выбор НПА для анализа (опционально) -->
+            <div
+              v-if="documents.length"
+              class="npa-picker rounded-xl border bg-field overflow-hidden transition-colors duration-300"
+              :class="docsOpen ? 'border-brand' : 'border-rim hover:border-brand'"
+            >
+              <button
+                type="button"
+                class="group w-full flex items-center gap-3 px-3.5 py-3 text-left cursor-pointer"
+                @click="docsOpen = !docsOpen"
+              >
+                <span class="flex-none w-8 h-8 rounded-lg bg-brand-dim text-brand flex items-center justify-center">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                  </svg>
+                </span>
+                <div class="flex flex-col min-w-0 flex-1">
+                  <span class="text-[13px] font-medium text-ink leading-tight">Нормативные документы</span>
+                  <span class="text-[11px] text-ink-faint leading-tight">основа для анализа</span>
+                </div>
+                <span
+                  class="flex-none text-[11px] font-semibold px-2.5 py-1 rounded-full transition-colors duration-200"
+                  :class="selectedDocIds.size ? 'bg-brand text-white' : 'bg-raised text-ink-muted'"
+                >
+                  {{ selectedDocIds.size ? `выбрано: ${selectedDocIds.size}` : 'все' }}
+                </span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                     stroke-linecap="round" stroke-linejoin="round"
+                     class="flex-none text-ink-faint group-hover:text-brand transition-all duration-300" :class="docsOpen ? 'rotate-180' : ''">
+                  <polyline points="6 9 12 15 18 9"/>
+                </svg>
+              </button>
+
+              <Transition name="picker-expand">
+                <div v-if="docsOpen" class="picker-expand-wrap">
+                  <div class="px-2.5 pb-2.5 border-t border-rim">
+                    <div class="flex items-center justify-between px-1.5 py-2">
+                      <p class="text-[11px] text-ink-faint">Ничего не выбрано — анализ по всем документам.</p>
+                      <button
+                        v-if="selectedDocIds.size"
+                        type="button"
+                        class="text-[11px] font-medium text-brand hover:underline cursor-pointer"
+                        @click.stop="clearDocs"
+                      >Сбросить</button>
+                    </div>
+                    <div class="flex flex-col gap-0.5 max-h-60 overflow-y-auto pr-0.5">
+                      <label
+                        v-for="(doc, idx) in documents" :key="doc.id"
+                        class="npa-item group/item flex items-center gap-2.5 px-2 py-2 rounded-lg cursor-pointer transition-colors duration-150"
+                        :class="selectedDocIds.has(doc.id) ? 'bg-brand-dim' : 'hover:bg-dimmed'"
+                        :style="{ '--i': idx }"
+                      >
+                        <input type="checkbox" class="sr-only" :checked="selectedDocIds.has(doc.id)" @change="toggleDoc(doc.id)" />
+                        <span
+                          class="flex-none w-[18px] h-[18px] rounded-md border-2 flex items-center justify-center transition-all duration-150"
+                          :class="selectedDocIds.has(doc.id) ? 'bg-brand border-brand scale-105' : 'border-rim group-hover/item:border-ink-faint'"
+                        >
+                          <svg v-show="selectedDocIds.has(doc.id)" class="npa-check-mark" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="20 6 9 17 4 12"/>
+                          </svg>
+                        </span>
+                        <span class="truncate flex-1 text-[13px] transition-colors" :class="selectedDocIds.has(doc.id) ? 'text-ink font-medium' : 'text-ink-muted'">{{ doc.title }}</span>
+                        <span class="flex-none text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-raised text-ink-faint">{{ docTypeShort(doc.doc_type) }}</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </Transition>
             </div>
 
             <button
@@ -368,6 +438,35 @@ const uploadFile = ref<File | null>(null)
 const fileInput = ref<HTMLInputElement>()
 const dragging = ref(false)
 
+// ─── Выбор НПА для анализа (опционально; пусто = все документы) ───
+interface DocInfo { id: string; source_id: string; title: string; doc_type: string }
+const documents = ref<DocInfo[]>([])
+const selectedDocIds = ref<Set<string>>(new Set())
+const docsOpen = ref(false)
+
+onMounted(async () => {
+  try {
+    const api = useRuntimeConfig().public.apiBase
+    documents.value = await $fetch<DocInfo[]>(`${api}/rag/documents`, { credentials: 'include' })
+  } catch {
+    // Список НПА не критичен — без него анализ идёт по всем документам.
+  }
+})
+
+function toggleDoc(id: string) {
+  const next = new Set(selectedDocIds.value)
+  next.has(id) ? next.delete(id) : next.add(id)
+  selectedDocIds.value = next
+}
+
+function clearDocs() {
+  selectedDocIds.value = new Set()
+}
+
+function docTypeShort(t: string): string {
+  return ({ kodeks: 'кодекс', fz: 'ФЗ', postanovlenie: 'пост.', ukazanie: 'указание', other: 'иное' } as Record<string, string>)[t] ?? t
+}
+
 const localText = ref('')
 const analyzedText = computed(() => materialText.value || localText.value)
 
@@ -388,7 +487,12 @@ const exporting = ref(false)
 const groupedCitations = computed(() => {
   const groups = new Map<string, typeof citations.value extends readonly (infer T)[] ? T[] : never>()
   for (const c of citations.value) {
-    const key = `${(c.meta as any)?.law ?? ''}|${(c.meta as any)?.article ?? ''}`
+    const m = (c.meta as any) || {}
+    // Статейные — по (law, article); не-статейные (нет ст. N) — по документу,
+    // иначе разные документы схлопнулись бы в один ключ "|".
+    const key = m.article
+      ? `${m.law ?? ''}|${m.article}`
+      : `doc|${m.document_id ?? c.id}`
     if (!groups.has(key)) groups.set(key, [] as any)
     ;(groups.get(key) as any[]).push(c)
   }
@@ -499,7 +603,7 @@ async function runAnalysis() {
   if (!canSubmit.value) return
   severityFilter.value = null
   localText.value = inputText.value || (uploadFile.value ? `[Файл: ${uploadFile.value.name}]` : '')
-  await analyze(inputText.value || null, uploadFile.value, 10)
+  await analyze(inputText.value || null, uploadFile.value, 10, [...selectedDocIds.value])
 }
 
 function startOver() {
@@ -923,6 +1027,40 @@ function splitBySentences(text: string, target = 280): string[] {
   margin-bottom: 0 !important;
   padding-top: 0;
   padding-bottom: 0;
+}
+
+/* ─── NPA picker: разворот списка + каскад элементов ─── */
+.picker-expand-enter-active {
+  transition: max-height 340ms var(--ease-out, cubic-bezier(0.2,0.7,0.2,1)), opacity 240ms ease;
+  overflow: hidden;
+  max-height: 440px;
+}
+.picker-expand-leave-active {
+  transition: max-height 240ms var(--ease-out, cubic-bezier(0.2,0.7,0.2,1)), opacity 160ms ease;
+  overflow: hidden;
+  max-height: 440px;
+}
+.picker-expand-enter-from,
+.picker-expand-leave-to { max-height: 0; opacity: 0; }
+
+/* Каждый элемент «выезжает» с нарастающей задержкой — список красиво разворачивается. */
+.npa-item {
+  animation: npa-item-in 320ms var(--ease-out, cubic-bezier(0.2,0.7,0.2,1)) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+@keyframes npa-item-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+/* Галочка появляется с лёгким «отскоком». */
+.npa-check-mark { animation: npa-check-pop 200ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes npa-check-pop {
+  0%   { transform: scale(0.2); opacity: 0; }
+  60%  { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .npa-item, .npa-check-mark { animation: none; }
 }
 
 /* ─── Material card entrance (по приходу ad_text event) ─── */

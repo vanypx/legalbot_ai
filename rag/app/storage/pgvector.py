@@ -122,11 +122,19 @@ class VectorRepository:
     # ------------------------------------------------------------------
 
     async def dense_search(
-        self, embedding: np.ndarray, top_k: int = 16
+        self, embedding: np.ndarray, top_k: int = 16,
+        document_ids: list[str] | None = None,
     ) -> list[SearchResult]:
+        # score = косинусная близость в [0..1] (vector_cosine_ops) — годится для
+        # абсолютного порога релевантности в scoped-поиске.
+        doc_filter = ""
+        params: list = [embedding, top_k]
+        if document_ids:
+            doc_filter = " AND rc.document_id = ANY($3::uuid[])"
+            params.append(list(document_ids))
         async with self._pool.acquire() as conn:
             rows = await conn.fetch(
-                """
+                f"""
                 SELECT
                     rc.id::text            AS chunk_id,
                     rc.document_id::text   AS document_id,
@@ -134,19 +142,26 @@ class VectorRepository:
                     rc.meta,
                     1 - (rc.embedding <=> $1::vector) AS score
                 FROM rag_chunks rc
-                WHERE rc.embedding IS NOT NULL
+                WHERE rc.embedding IS NOT NULL{doc_filter}
                 ORDER BY rc.embedding <=> $1::vector
                 LIMIT $2
                 """,
-                embedding,
-                top_k,
+                *params,
             )
         return [_row_to_result(r) for r in rows]
 
-    async def fts_search(self, query: str, top_k: int = 16) -> list[SearchResult]:
+    async def fts_search(
+        self, query: str, top_k: int = 16,
+        document_ids: list[str] | None = None,
+    ) -> list[SearchResult]:
+        doc_filter = ""
+        params: list = [query, top_k]
+        if document_ids:
+            doc_filter = " AND rc.document_id = ANY($3::uuid[])"
+            params.append(list(document_ids))
         async with self._pool.acquire() as conn:
             rows = await conn.fetch(
-                """
+                f"""
                 SELECT
                     rc.id::text            AS chunk_id,
                     rc.document_id::text   AS document_id,
@@ -157,22 +172,29 @@ class VectorRepository:
                         plainto_tsquery('russian', $1)
                     ) AS score
                 FROM rag_chunks rc
-                WHERE to_tsvector('russian', rc.content) @@ plainto_tsquery('russian', $1)
+                WHERE to_tsvector('russian', rc.content) @@ plainto_tsquery('russian', $1){doc_filter}
                 ORDER BY score DESC
                 LIMIT $2
                 """,
-                query,
-                top_k,
+                *params,
             )
         return [_row_to_result(r) for r in rows]
 
-    async def fetch_by_articles(self, article_refs: list[dict]) -> list[SearchResult]:
+    async def fetch_by_articles(
+        self,
+        article_refs: list[dict],
+        document_ids: list[str] | None = None,
+    ) -> list[SearchResult]:
         """Direct lookup: fetch chunks by (law number, article number) pairs.
 
         article_refs format: [{"law": "156", "article": "51"}, ...]
         Uses LIKE '%<number>%' to match stored law names like "ФЗ 156 ФЗ 29 11 2001".
         Returns chunks ordered by law, article, chunk_index (preserves article text order).
         Score is set to 1.0 so these chunks always rank above retrieval results.
+
+        document_ids — опциональный whitelist UUID документов. Если задан, статьи
+        берутся ТОЛЬКО из этих документов (выбор НПА пользователем). Пустой/None —
+        поиск по всей базе (текущее поведение по умолчанию, без регрессий).
         """
         if not article_refs:
             return []
@@ -181,7 +203,7 @@ class VectorRepository:
         # а классификатор возвращает номер без точки. Сравниваем нормализованные
         # значения через rtrim точки с обеих сторон.
         conditions = []
-        params: list[str] = []
+        params: list = []
         for i, ref in enumerate(article_refs):
             law_param = i * 2 + 1
             art_param = i * 2 + 2
@@ -192,6 +214,14 @@ class VectorRepository:
             params.extend([str(ref["law"]), str(ref["article"])])
 
         where_clause = " OR ".join(conditions)
+
+        # Опциональный скоуп по выбранным документам.
+        doc_filter = ""
+        if document_ids:
+            doc_param = len(params) + 1
+            doc_filter = f" AND rc.document_id = ANY(${doc_param}::uuid[])"
+            params.append(list(document_ids))
+
         query = f"""
             SELECT
                 rc.id::text          AS chunk_id,
@@ -200,13 +230,71 @@ class VectorRepository:
                 rc.meta,
                 1.0                  AS score
             FROM rag_chunks rc
-            WHERE {where_clause}
+            WHERE ({where_clause}){doc_filter}
             ORDER BY rc.meta->>'law', rc.meta->>'article', rc.chunk_index
         """
 
         async with self._pool.acquire() as conn:
             rows = await conn.fetch(query, *params)
         return [_row_to_result(r) for r in rows]
+
+    async def fetch_document_chunks(self, document_ids: list[str]) -> list[SearchResult]:
+        """Все чанки указанных документов в исходном порядке (для whole-doc контекста).
+
+        Score=1.0 — выбранные пользователем доки авторитетны. Порядок по
+        (document_id, chunk_index) восстанавливает текст документа целиком.
+        """
+        if not document_ids:
+            return []
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT
+                    rc.id::text          AS chunk_id,
+                    rc.document_id::text AS document_id,
+                    rc.content,
+                    rc.meta,
+                    1.0                  AS score
+                FROM rag_chunks rc
+                WHERE rc.document_id = ANY($1::uuid[])
+                ORDER BY rc.document_id, rc.chunk_index
+                """,
+                list(document_ids),
+            )
+        return [_row_to_result(r) for r in rows]
+
+    async def get_documents_structure(self, document_ids: list[str]) -> dict[str, dict]:
+        """На каждый документ: {total_chars, has_articles} — для выбора стратегии
+        (whole-doc vs scoped-retrieval) и бюджета контекста.
+
+        has_articles = есть хотя бы один чанк с числовым meta.article (т.е. документ
+        статейный: ФЗ/кодекс). Не-статейные (Указания ЦБ и т.п.) → has_articles=False.
+        """
+        if not document_ids:
+            return {}
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT
+                    rc.document_id::text                        AS id,
+                    d.title                                     AS title,
+                    COALESCE(SUM(char_length(rc.content)), 0)   AS total_chars,
+                    bool_or(rc.meta->>'article' ~ '^[0-9]')     AS has_articles
+                FROM rag_chunks rc
+                JOIN rag_documents d ON d.id = rc.document_id
+                WHERE rc.document_id = ANY($1::uuid[])
+                GROUP BY rc.document_id, d.title
+                """,
+                list(document_ids),
+            )
+        return {
+            r["id"]: {
+                "title": r["title"],
+                "total_chars": int(r["total_chars"]),
+                "has_articles": bool(r["has_articles"]),
+            }
+            for r in rows
+        }
 
     # ------------------------------------------------------------------
     # Stats

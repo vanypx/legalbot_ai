@@ -92,11 +92,11 @@ export function useAnalyze() {
       id: c.chunk_id ?? c.id,
       score: c.retrieval_score ?? c.score,
       quote: c.content ?? c.quote,
-      meta: c.meta || {},
+      meta: { ...(c.meta || {}), document_id: c.document_id ?? (c.meta || {}).document_id },
     }))
   }
 
-  async function analyze(text: string | null, file: File | null, topK = 10) {
+  async function analyze(text: string | null, file: File | null, topK = 10, documentIds: string[] = []) {
     if (analyzing.value) return
     if (!text?.trim() && !file) return
 
@@ -112,6 +112,8 @@ export function useAnalyze() {
       if (text?.trim()) formData.append('text', text)
       if (file) formData.append('file', file)
       formData.append('top_k', String(topK))
+      // CSV выбранных НПА (пусто = все документы) — бэк скоупит подбор норм.
+      if (documentIds.length) formData.append('document_ids', documentIds.join(','))
 
       const response = await fetch(`${api}/analyze/stream`, {
         method: 'POST',
@@ -191,7 +193,9 @@ export function useAnalyze() {
                 id: c.chunk_id,
                 score: c.retrieval_score,
                 quote: c.content,
-                meta: c.meta || {},
+                // document_id кладём в meta — нужно фронту для группировки
+                // не-статейных источников по документу (у них нет ст. N).
+                meta: { ...(c.meta || {}), document_id: c.document_id },
               }))
               break
             case 'saved': {

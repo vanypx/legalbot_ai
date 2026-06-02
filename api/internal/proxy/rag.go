@@ -54,6 +54,10 @@ func (p *RAGProxy) RegisterPublicRoutes(mux *http.ServeMux) {
 	h := p.Handler()
 	mux.Handle("/api/rag/search", h)
 	mux.Handle("/api/rag/health", h)
+	// Список документов доступен любому залогиненному юзеру (read-only) —
+	// нужен для выбора НПА перед анализом. Метод-паттерн (Go 1.22+) открывает
+	// только GET; мутации (DELETE) остаются admin-only ниже на /documents/.
+	mux.Handle("GET /api/rag/documents", h)
 }
 
 // RegisterAdminRoutes ставит admin-only маршруты: ingest и управление документами.
@@ -63,6 +67,7 @@ func (p *RAGProxy) RegisterAdminRoutes(mux *http.ServeMux, wrap func(http.Handle
 	h := wrap(p.Handler())
 	mux.Handle("/api/rag/ingest", h)
 	mux.Handle("/api/rag/ingest/", h)
-	mux.Handle("/api/rag/documents", h)
+	// GET /api/rag/documents — публичный (см. RegisterPublicRoutes). Здесь только
+	// мутирующие операции над конкретным документом (DELETE /documents/{source_id}).
 	mux.Handle("/api/rag/documents/", h)
 }

@@ -125,6 +125,23 @@ def _pick_chunker(doc_type: str, law_name: str):
     return SimpleChunker(max_len=settings.chunk_max_len, overlap=settings.chunk_overlap)
 
 
+def _finalize_chunks(raw_chunks, title: str) -> str:
+    """Нормализует чанки перед сохранением и возвращает структуру документа.
+
+    - Гарантирует meta.law у каждого чанка (для не-статейных доков SimpleChunker
+      оставляет meta пустым → цитаты были бы без названия источника; проставляем title).
+    - Возвращает 'articles', если есть хотя бы один чанк с номерной статьёй
+      (ФЗ/кодекс), иначе 'flat' (Указание ЦБ и прочие не-статейные). Значение
+      пишется в meta документа и используется анализом для выбора стратегии подбора.
+    """
+    has_articles = False
+    for c in raw_chunks:
+        if str(c.meta.get("article", "") or "").lstrip()[:1].isdigit():
+            has_articles = True
+        c.meta.setdefault("law", title)
+    return "articles" if has_articles else "flat"
+
+
 # ---------------------------------------------------------------------------
 # Background job runner
 # ---------------------------------------------------------------------------
@@ -148,6 +165,9 @@ async def _run_ingest_job(
 
         if not raw_chunks:
             raise ValueError("Document produced zero chunks")
+
+        structure = _finalize_chunks(raw_chunks, title)
+        meta = {**(meta or {}), "structure": structure}
 
         job.total = len(raw_chunks)
         logger.info("Job %s: embedding %d chunks for '%s'", job_id, job.total, source_id)
@@ -258,6 +278,8 @@ async def ingest_json(
     if not raw_chunks:
         raise HTTPException(status_code=422, detail="Document produced zero chunks")
 
+    structure = _finalize_chunks(raw_chunks, req.title)
+
     texts = [c.content for c in raw_chunks]
     embeddings = await embedder.embed_documents(texts)
 
@@ -266,7 +288,7 @@ async def ingest_json(
         title=req.title,
         doc_type=req.doc_type,
         year=req.year,
-        meta=req.meta,
+        meta={**(req.meta or {}), "structure": structure},
     )
     chunk_data = [
         ChunkData(index=c.index, content=c.content, embedding=embeddings[i], meta=c.meta)
