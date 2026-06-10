@@ -2,8 +2,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    # LLM
-    llm_provider: str = "gigachat"
+    # LLM (production — alice через Yandex Foundation Models)
+    llm_provider: str = "alice"
     gigachat_client_id: str = ""
     gigachat_client_secret: str = ""
     gigachat_model: str = "GigaChat-Pro"
