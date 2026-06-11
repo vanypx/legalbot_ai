@@ -67,6 +67,12 @@ services:
       ENV: ${ENV:-production}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-json}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-stub}
+      TKASSA_TERMINAL_KEY: ${TKASSA_TERMINAL_KEY:-}
+      TKASSA_PASSWORD: ${TKASSA_PASSWORD:-}
+      TKASSA_TAXATION: ${TKASSA_TAXATION:-usn_income}
+      TKASSA_SEND_RECEIPT: ${TKASSA_SEND_RECEIPT:-true}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
     ports:
       - "8080:8080"
 

@@ -131,6 +131,7 @@ export function useAnalyze() {
       if (response.status === 402) {
         useToast().show('Лимит запросов исчерпан. Обновите подписку.', 'error', 6000)
         error.value = 'Лимит запросов исчерпан'
+        navigateTo('/subscription')
         return
       }
       if (response.status === 401) {

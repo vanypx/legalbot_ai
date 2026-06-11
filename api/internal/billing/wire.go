@@ -2,6 +2,7 @@ package billing
 
 import (
 	"database/sql"
+	"log/slog"
 
 	"legalbot/services/internal/billing/domain"
 	"legalbot/services/internal/billing/handler"
@@ -10,31 +11,67 @@ import (
 	"legalbot/services/internal/billing/usecase"
 )
 
-type Module struct {
-	Handler          *handler.BillingHandler
-	CheckLimits      *usecase.CheckLimitsUseCase
-	RecordUsage      *usecase.RecordUsageUseCase
-	PlanRepo         domain.PlanRepository
-	SubscriptionRepo domain.SubscriptionRepository
+// Config — настройки платёжного провайдера (передаются из pkg/config в main.go,
+// чтобы не тянуть пакет конфига внутрь домена).
+type Config struct {
+	PaymentProvider   string // tkassa | stub
+	TKassaTerminalKey string
+	TKassaPassword    string
+	TKassaTaxation    string
+	TKassaSendReceipt bool
+	AppBaseURL        string
 }
 
-func Wire(db *sql.DB) *Module {
+type Module struct {
+	Handler            *handler.BillingHandler
+	WebhookHandler     *handler.TKassaWebhookHandler
+	CheckLimits        *usecase.CheckLimitsUseCase
+	RecordUsage        *usecase.RecordUsageUseCase
+	RenewSubscriptions *usecase.RenewSubscriptionsUseCase
+	PlanRepo           domain.PlanRepository
+	SubscriptionRepo   domain.SubscriptionRepository
+}
+
+func Wire(db *sql.DB, cfg Config) *Module {
 	planRepo := repository.NewPostgresPlanRepository(db)
 	subscriptionRepo := repository.NewPostgresSubscriptionRepository(db)
 	usageRepo := repository.NewPostgresUsageRepository(db)
+	invoiceRepo := repository.NewPostgresInvoiceRepository(db)
+	customerRepo := repository.NewPostgresCustomerRepository(db)
+	activationRepo := repository.NewPostgresActivationRepository(db)
 
-	paymentProvider := infrastructure.NewStubPaymentProvider()
+	var paymentProvider domain.PaymentProvider
+	if cfg.PaymentProvider == "tkassa" && cfg.TKassaTerminalKey != "" && cfg.TKassaPassword != "" {
+		paymentProvider = infrastructure.NewTKassaProvider(
+			cfg.TKassaTerminalKey, cfg.TKassaPassword, cfg.TKassaTaxation, cfg.TKassaSendReceipt)
+	} else {
+		if cfg.PaymentProvider == "tkassa" {
+			slog.Warn("tkassa credentials missing, falling back to stub payment provider")
+		}
+		paymentProvider = infrastructure.NewStubPaymentProvider()
+	}
 
-	createSubscriptionUC := usecase.NewCreateSubscriptionUseCase(planRepo, subscriptionRepo, paymentProvider)
-	checkLimitsUC := usecase.NewCheckLimitsUseCase(subscriptionRepo, usageRepo, planRepo)
+	resolver := usecase.NewSubscriptionResolver(subscriptionRepo, planRepo)
+	checkLimitsUC := usecase.NewCheckLimitsUseCase(subscriptionRepo, usageRepo, planRepo, resolver)
 	recordUsageUC := usecase.NewRecordUsageUseCase(usageRepo)
-	getUserBillingUC := usecase.NewGetUserBillingUseCase(subscriptionRepo, planRepo, usageRepo)
+	getUserBillingUC := usecase.NewGetUserBillingUseCase(subscriptionRepo, planRepo, usageRepo, resolver)
+	createCheckoutUC := usecase.NewCreateCheckoutUseCase(planRepo, invoiceRepo, customerRepo, paymentProvider, cfg.AppBaseURL)
+	activateUC := usecase.NewActivatePaymentUseCase(invoiceRepo, subscriptionRepo, activationRepo, paymentProvider)
+	listPaymentsUC := usecase.NewListPaymentsUseCase(invoiceRepo, planRepo)
+	listPlansUC := usecase.NewListPlansUseCase(planRepo)
+	setAutoRenewUC := usecase.NewSetAutoRenewUseCase(subscriptionRepo)
+	renewUC := usecase.NewRenewSubscriptionsUseCase(
+		subscriptionRepo, invoiceRepo, planRepo, customerRepo, paymentProvider, activateUC, cfg.AppBaseURL)
 
 	return &Module{
-		Handler:          handler.NewBillingHandler(createSubscriptionUC, checkLimitsUC, recordUsageUC, getUserBillingUC),
-		CheckLimits:      checkLimitsUC,
-		RecordUsage:      recordUsageUC,
-		PlanRepo:         planRepo,
-		SubscriptionRepo: subscriptionRepo,
+		Handler: handler.NewBillingHandler(
+			checkLimitsUC, recordUsageUC, getUserBillingUC,
+			createCheckoutUC, activateUC, listPaymentsUC, listPlansUC, setAutoRenewUC),
+		WebhookHandler:     handler.NewTKassaWebhookHandler(paymentProvider, activateUC),
+		CheckLimits:        checkLimitsUC,
+		RecordUsage:        recordUsageUC,
+		RenewSubscriptions: renewUC,
+		PlanRepo:           planRepo,
+		SubscriptionRepo:   subscriptionRepo,
 	}
 }

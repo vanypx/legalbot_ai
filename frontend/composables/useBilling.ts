@@ -5,6 +5,9 @@ interface BillingInfo {
   used_requests: number
   limit_requests: number
   expires_at: string | null
+  auto_renew: boolean
+  card_summary?: string
+  plan_price: number // в копейках
 }
 
 const billing = ref<BillingInfo | null>(null)

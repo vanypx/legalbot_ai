@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"os"
+	"time"
 
 	"legalbot/services/internal/analysis"
 	"legalbot/services/internal/auth"
@@ -44,8 +46,16 @@ func main() {
 	// Domain modules.
 	// Billing должен инициализироваться раньше auth — auth.Wire требует
 	// PlanRepo/SubscriptionRepo для авто-подписки на Free при регистрации.
-	billingModule := billing.Wire(database.DB)
+	billingModule := billing.Wire(database.DB, billing.Config{
+		PaymentProvider:   cfg.PaymentProvider,
+		TKassaTerminalKey: cfg.TKassaTerminalKey,
+		TKassaPassword:    cfg.TKassaPassword,
+		TKassaTaxation:    cfg.TKassaTaxation,
+		TKassaSendReceipt: cfg.TKassaSendReceipt,
+		AppBaseURL:        cfg.AppBaseURL,
+	})
 	billingModule.Handler.RegisterRoutes(mux)
+	billingModule.WebhookHandler.RegisterRoutes(mux)
 
 	authModule := auth.Wire(database.DB, cfg.JWTSecret, billingModule.PlanRepo, billingModule.SubscriptionRepo)
 	authModule.Handler.RegisterRoutes(mux)
@@ -92,11 +102,32 @@ func main() {
 		"/api/auth/register",
 		"/api/auth/login",
 		"/api/rag/health",
+		// Вебхук Т-Кассы: cookie-auth невозможна, аутентичность — Token-подпись
+		// нотификации + перепроверка статуса через GetState.
+		"/api/billing/webhook/tkassa",
 	}
 	var handler http.Handler = mux
 	handler = middleware.Auth(handler, tokenGen, authModule.SessionRepo, publicPaths)
 	handler = middleware.Access(handler)
 	handler = middleware.RequestID(handler)
+
+	// Воркер автопродления подписок: первый прогон сразу (подбирает хвосты
+	// после рестарта), дальше — раз в час.
+	renewCtx, cancelRenew := context.WithCancel(context.Background())
+	defer cancelRenew()
+	go func() {
+		billingModule.RenewSubscriptions.RunOnce(renewCtx)
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-renewCtx.Done():
+				return
+			case <-ticker.C:
+				billingModule.RenewSubscriptions.RunOnce(renewCtx)
+			}
+		}
+	}()
 
 	log.Info("server_starting", "port", cfg.Port, "rag_url", cfg.RAGServiceURL, "env", cfg.Env)
 	if err := http.ListenAndServe(":"+cfg.Port, handler); err != nil {

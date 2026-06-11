@@ -21,6 +21,20 @@ type SubscriptionRepository interface {
 	FindByID(ctx context.Context, id uuid.UUID) (*Subscription, error)
 	Update(ctx context.Context, sub *Subscription) error
 	Cancel(ctx context.Context, id uuid.UUID) error
+
+	// SetAutoRenew включает/выключает автопродление последней подписки пользователя.
+	SetAutoRenew(ctx context.Context, userID uuid.UUID, enabled bool) error
+	// SaveRebillID досохраняет rebill_id/маску карты и включает автопродление
+	// (поздняя нотификация после активации поллингом).
+	SaveRebillID(ctx context.Context, subID uuid.UUID, rebillID, cardSummary string) error
+	// FindDueForRenewal выбирает подписки к автосписанию: active, auto_renew,
+	// rebill_id есть, expires_at <= now, attempts < maxAttempts и с прошлой попытки
+	// прошло >= retryInterval (пейсинг ретраев + lease от конкурентного инстанса).
+	FindDueForRenewal(ctx context.Context, now time.Time, maxAttempts int, retryInterval time.Duration, limit int) ([]*Subscription, error)
+	// BumpRenewalAttempt фиксирует попытку списания (attempts+1, last_renewal_at=now).
+	BumpRenewalAttempt(ctx context.Context, subID uuid.UUID) error
+	// DowngradeToFree переводит подписку на Free (expires_at=NULL, auto_renew=false).
+	DowngradeToFree(ctx context.Context, subID uuid.UUID, freePlanID uuid.UUID) error
 }
 
 // UsageRepository определяет интерфейс для работы с использованием
@@ -30,3 +44,45 @@ type UsageRepository interface {
 	Increment(ctx context.Context, userID uuid.UUID, resourceType string, count int) error
 }
 
+// InvoiceRepository определяет интерфейс для работы со счетами
+type InvoiceRepository interface {
+	Create(ctx context.Context, inv *Invoice) error
+	FindByID(ctx context.Context, id uuid.UUID) (*Invoice, error)
+	FindByProviderPaymentID(ctx context.Context, providerPaymentID string) (*Invoice, error)
+	FindByUserID(ctx context.Context, userID uuid.UUID, limit int) ([]*Invoice, error)
+	// FindPendingRenewal возвращает висящий pending renewal-invoice подписки
+	// с уже созданным платежом у провайдера (для reconcile перед новым Charge).
+	FindPendingRenewal(ctx context.Context, userID uuid.UUID) (*Invoice, error)
+	SetProviderPaymentID(ctx context.Context, id uuid.UUID, providerPaymentID string) error
+	// MarkCanceled переводит pending → canceled (идемпотентно: WHERE status='pending').
+	MarkCanceled(ctx context.Context, id uuid.UUID) error
+}
+
+// ActivationParams — параметры атомарной активации оплаченного инвойса.
+type ActivationParams struct {
+	InvoiceID     uuid.UUID
+	UserID        uuid.UUID
+	PlanID        uuid.UUID
+	PaymentMethod string
+	PaidAt        time.Time
+	PeriodMonths  int
+	// Данные привязки карты (только для initial-платежа; пустые — не трогаем).
+	RebillID        string
+	CardSummary     string
+	EnableAutoRenew bool
+}
+
+// PaymentActivationRepository выполняет активацию в одной транзакции:
+// invoice pending→paid (FOR UPDATE) + продление/смена подписки + связывание.
+// Возвращает activated=false, если invoice уже не pending (идемпотентность —
+// гонка вебхука, поллинга и воркера решается здесь).
+type PaymentActivationRepository interface {
+	ActivatePaid(ctx context.Context, p ActivationParams) (activated bool, err error)
+}
+
+// CustomerRepository — минимальный доступ к данным пользователя для чека 54-ФЗ.
+// Читает таблицу users напрямую, чтобы не зависеть от auth-модуля
+// (billing.Wire обязан выполняться раньше auth.Wire).
+type CustomerRepository interface {
+	GetEmail(ctx context.Context, userID uuid.UUID) (string, error)
+}

@@ -103,8 +103,66 @@
               />
             </div>
           </div>
+
+          <!-- Автопродление (только для платных тарифов) -->
+          <div v-if="billing.plan_price > 0" class="flex items-center justify-between gap-4 pt-1">
+            <div>
+              <p class="text-[15px] font-medium text-ink">Автопродление</p>
+              <p class="text-sm text-ink-muted">
+                <template v-if="billing.auto_renew && billing.expires_at">
+                  Спишется {{ formatPrice(billing.plan_price) }} {{ formatDate(billing.expires_at) }}
+                  <template v-if="billing.card_summary"> с карты {{ billing.card_summary }}</template>
+                </template>
+                <template v-else-if="billing.expires_at">
+                  Подписка закончится {{ formatDate(billing.expires_at) }}
+                </template>
+                <template v-else>Автосписания отключены</template>
+              </p>
+            </div>
+            <button
+              class="px-4 py-2 rounded-lg border text-sm transition-colors cursor-pointer disabled:opacity-60"
+              :class="billing.auto_renew
+                ? 'border-danger text-danger hover:bg-danger/10'
+                : 'border-rim text-ink hover:bg-dimmed'"
+              :disabled="autoRenewLoading"
+              @click="toggleAutoRenew"
+            >
+              {{ billing.auto_renew ? 'Отключить' : 'Включить' }}
+            </button>
+          </div>
         </div>
         <p v-else class="text-sm text-ink-muted py-3">Загрузка...</p>
+      </section>
+
+      <!-- Payment history -->
+      <section v-if="isLoggedIn && payments.length" class="mb-8">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-ink-faint pb-2 mb-4 border-b border-rim">
+          История платежей
+        </h2>
+        <div class="flex flex-col divide-y divide-rim">
+          <div v-for="p in payments" :key="p.id" class="flex items-center justify-between gap-4 py-3">
+            <div>
+              <p class="text-[15px] font-medium text-ink">
+                {{ p.plan_name || p.plan_slug }}
+                <span v-if="p.purpose === 'renewal'" class="text-xs text-ink-faint font-normal">· автопродление</span>
+              </p>
+              <p class="text-sm text-ink-muted">{{ formatDateTime(p.created_at) }}</p>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="text-sm font-medium text-ink">{{ formatPrice(p.amount) }}</span>
+              <span
+                class="px-2 py-0.5 rounded-full text-xs font-medium"
+                :class="{
+                  'bg-ok/10 text-ok': p.status === 'paid',
+                  'bg-warning/10 text-warning': p.status === 'pending',
+                  'bg-danger/10 text-danger': p.status === 'canceled',
+                }"
+              >
+                {{ paymentStatusLabel(p.status) }}
+              </span>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- Account -->
@@ -255,16 +313,54 @@
 </template>
 
 <script setup lang="ts">
+import { formatPrice, usePayment, type PaymentItem } from '~/composables/usePayment'
+
 useHead({ title: 'Настройки' })
 
 const { theme, toggle } = useTheme()
 const { palette, palettes, set: setPalette } = usePalette()
 const { user, isLoggedIn, logout, changePassword } = useAuth()
 const { billing, usagePercent, refresh: refreshBilling } = useBilling()
+const { fetchPayments, setAutoRenew } = usePayment()
+
+const payments = ref<PaymentItem[]>([])
+const autoRenewLoading = ref(false)
 
 onMounted(() => {
-  if (isLoggedIn.value) refreshBilling()
+  if (isLoggedIn.value) {
+    refreshBilling()
+    fetchPayments().then((items) => { payments.value = items }).catch(() => {})
+  }
 })
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('ru-RU')
+}
+
+function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
+}
+
+function paymentStatusLabel(status: string): string {
+  return { paid: 'Оплачен', pending: 'Ожидает', canceled: 'Отменён' }[status] ?? status
+}
+
+async function toggleAutoRenew() {
+  if (!billing.value) return
+  autoRenewLoading.value = true
+  try {
+    await setAutoRenew(!billing.value.auto_renew)
+    await refreshBilling()
+    useToast().show(
+      billing.value?.auto_renew ? 'Автопродление включено' : 'Автопродление отключено',
+      'success', 4000,
+    )
+  } catch {
+    useToast().show('Не удалось изменить автопродление', 'error', 5000)
+  } finally {
+    autoRenewLoading.value = false
+  }
+}
 
 async function onSelectPalette(id: string) {
   if (palette.value === id) return

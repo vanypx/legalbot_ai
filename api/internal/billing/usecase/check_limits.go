@@ -16,17 +16,20 @@ type CheckLimitsUseCase struct {
 	subscriptionRepo domain.SubscriptionRepository
 	usageRepo        domain.UsageRepository
 	planRepo         domain.PlanRepository
+	resolver         *SubscriptionResolver
 }
 
 func NewCheckLimitsUseCase(
 	subscriptionRepo domain.SubscriptionRepository,
 	usageRepo domain.UsageRepository,
 	planRepo domain.PlanRepository,
+	resolver *SubscriptionResolver,
 ) *CheckLimitsUseCase {
 	return &CheckLimitsUseCase{
 		subscriptionRepo: subscriptionRepo,
 		usageRepo:        usageRepo,
 		planRepo:         planRepo,
+		resolver:         resolver,
 	}
 }
 
@@ -53,12 +56,11 @@ func (uc *CheckLimitsUseCase) Execute(ctx context.Context, req CheckLimitsReques
 		}, nil
 	}
 
-	// Проверка срока действия (nil = бесконечная подписка, например Free)
-	if subscription.ExpiresAt != nil && time.Now().After(*subscription.ExpiresAt) {
-		return &CheckLimitsResponse{
-			Allowed: false,
-			Reason:  "subscription expired",
-		}, nil
+	// Истёкшая платная подписка деградирует до лимитов Free (lazy-даунгрейд),
+	// а не блокируется жёстко — пользователь остаётся на бесплатном тарифе.
+	subscription, err = uc.resolver.EnsureCurrent(ctx, subscription)
+	if err != nil {
+		return nil, fmt.Errorf("resolve subscription: %w", err)
 	}
 
 	// Получение плана
