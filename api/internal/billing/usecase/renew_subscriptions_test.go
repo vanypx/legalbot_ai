@@ -59,8 +59,8 @@ func TestRenewHappyPath(t *testing.T) {
 
 	f.uc.RunOnce(context.Background())
 
-	if len(f.subRepo.bumped) != 1 {
-		t.Errorf("bumped = %d, want 1 (lease до Charge)", len(f.subRepo.bumped))
+	if len(f.subRepo.claimed) != 1 {
+		t.Errorf("claimed = %d, want 1 (lease до Charge)", len(f.subRepo.claimed))
 	}
 	if len(f.provider.charged) != 1 {
 		t.Fatalf("charges = %d, want 1", len(f.provider.charged))
@@ -104,8 +104,8 @@ func TestRenewReconcilesPendingInvoiceWithoutNewCharge(t *testing.T) {
 	if len(f.activation.calls) != 1 {
 		t.Errorf("activation calls = %d, want 1 (reconcile)", len(f.activation.calls))
 	}
-	if len(f.subRepo.bumped) != 0 {
-		t.Error("reconcile must not bump attempts")
+	if len(f.subRepo.claimed) != 0 {
+		t.Error("reconcile must not claim attempts")
 	}
 }
 
@@ -137,8 +137,8 @@ func TestRenewChargeFailureBumpsAttempt(t *testing.T) {
 
 	f.uc.RunOnce(context.Background())
 
-	if len(f.subRepo.bumped) != 1 {
-		t.Errorf("bumped = %d, want 1", len(f.subRepo.bumped))
+	if len(f.subRepo.claimed) != 1 {
+		t.Errorf("claimed = %d, want 1", len(f.subRepo.claimed))
 	}
 	if len(f.invoiceRepo.canceled) != 1 {
 		t.Errorf("canceled invoices = %d, want 1", len(f.invoiceRepo.canceled))
@@ -171,7 +171,78 @@ func TestRenewNothingDue(t *testing.T) {
 
 	f.uc.RunOnce(context.Background())
 
-	if len(f.provider.charged) != 0 || len(f.activation.calls) != 0 || len(f.subRepo.bumped) != 0 {
+	if len(f.provider.charged) != 0 || len(f.activation.calls) != 0 || len(f.subRepo.claimed) != 0 {
 		t.Error("no due subscriptions — nothing must happen")
+	}
+}
+
+// Lease занят (конкурентный воркер успел первым) — никаких списаний.
+func TestRenewClaimDeniedSkipsCharge(t *testing.T) {
+	f := newRenewFixture(t)
+	f.subRepo.claimDenied = true
+
+	f.uc.RunOnce(context.Background())
+
+	if len(f.provider.charged) != 0 || len(f.provider.created) != 0 {
+		t.Error("denied claim must not create payments or charge")
+	}
+}
+
+// Запланированный даунгрейд: продление списывает по pending-тарифу.
+func TestRenewUsesPendingPlan(t *testing.T) {
+	f := newRenewFixture(t)
+	cheap := &domain.Plan{ID: uuid.New(), Slug: "lite", Name: "Lite", Price: 99000}
+	f.uc.planRepo.(*mockPlanRepo).plans["lite"] = cheap
+	f.sub.PendingPlanID = &cheap.ID
+	f.subRepo.due = []*domain.Subscription{f.sub}
+	f.provider.chargeResp = &domain.ProviderPayment{ID: "pay-renew", Status: domain.PaymentStatusSucceeded, Amount: 99000}
+	f.provider.getResp["pay-renew"] = &domain.ProviderPayment{ID: "pay-renew", Status: domain.PaymentStatusSucceeded, Amount: 99000}
+
+	f.uc.RunOnce(context.Background())
+
+	if len(f.provider.created) != 1 {
+		t.Fatalf("payments created = %d", len(f.provider.created))
+	}
+	if f.provider.created[0].Amount != cheap.Price {
+		t.Errorf("charged amount = %d, want pending plan price %d", f.provider.created[0].Amount, cheap.Price)
+	}
+	if len(f.activation.calls) != 1 || f.activation.calls[0].params.PlanID != cheap.ID {
+		t.Errorf("activation must switch to pending plan, calls = %+v", f.activation.calls)
+	}
+}
+
+// Зависший оплаченный инвойс (вебхук не дошёл, юзер не вернулся) — фоновый
+// reconcile активирует подписку; протухший без платежа — закрывается.
+func TestReconcileStaleInvoices(t *testing.T) {
+	f := newRenewFixture(t)
+	f.subRepo.due = nil
+
+	paidButStuck := &domain.Invoice{
+		ID: uuid.New(), UserID: f.sub.UserID, PlanID: f.pro.ID,
+		Amount: 199000, Status: domain.InvoiceStatusPending,
+		Purpose: domain.InvoicePurposeInitial, ProviderPaymentID: "pay-lost",
+	}
+	deadNoPayment := &domain.Invoice{
+		ID: uuid.New(), UserID: f.sub.UserID, PlanID: f.pro.ID,
+		Amount: 199000, Status: domain.InvoiceStatusPending,
+		Purpose: domain.InvoicePurposeInitial, // ProviderPaymentID пуст
+	}
+	f.invoiceRepo.Create(context.Background(), paidButStuck)
+	f.invoiceRepo.Create(context.Background(), deadNoPayment)
+	f.invoiceRepo.stalePending = []*domain.Invoice{paidButStuck, deadNoPayment}
+	f.provider.getResp["pay-lost"] = &domain.ProviderPayment{
+		ID: "pay-lost", Status: domain.PaymentStatusSucceeded, Amount: 199000,
+	}
+
+	f.uc.RunOnce(context.Background())
+
+	if len(f.activation.calls) != 1 {
+		t.Fatalf("activation calls = %d, want 1 (recovered payment)", len(f.activation.calls))
+	}
+	if f.activation.calls[0].params.InvoiceID != paidButStuck.ID {
+		t.Error("recovered wrong invoice")
+	}
+	if len(f.invoiceRepo.canceled) != 1 || f.invoiceRepo.canceled[0] != deadNoPayment.ID {
+		t.Errorf("dead invoice must be canceled, got %v", f.invoiceRepo.canceled)
 	}
 }

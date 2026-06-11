@@ -15,13 +15,21 @@ const (
 	renewalRetryEvery   = 24 * time.Hour
 	renewalBatchLimit   = 100
 	renewalPeriodMonths = 1
+
+	// stalePendingAfter — возраст, после которого pending-инвойс считается
+	// зависшим и дорезолвливается через GetState (платёжная форма Т-Кассы
+	// живёт меньше, к этому времени платёж финален).
+	stalePendingAfter = 30 * time.Minute
+	staleBatchLimit   = 50
 )
 
-// RenewSubscriptionsUseCase — автопродление подписок (вызывается тикером).
-// Порядок на каждую due-подписку строго фиксирован:
-//  1. reconcile висящего pending renewal-invoice (защита от двойного списания
-//     при падении между Charge и активацией);
-//  2. только потом — новый invoice + Init + Charge;
+// RenewSubscriptionsUseCase — фоновые задачи биллинга (вызывается тикером):
+//  1. reconcile зависших pending-инвойсов: оплата прошла, но вебхук не дошёл
+//     и пользователь не вернулся на result-страницу — без этого деньги списаны,
+//     а подписка не активирована; заодно закрываются брошенные чекауты;
+//  2. автопродление: на каждую due-подписку — сначала reconcile её висящего
+//     renewal-инвойса (защита от двойного списания при падении между Charge
+//     и активацией), затем атомарный claim попытки → Init → Charge;
 //  3. после renewalMaxAttempts неудач — даунгрейд на Free.
 type RenewSubscriptionsUseCase struct {
 	subscriptionRepo domain.SubscriptionRepository
@@ -53,9 +61,47 @@ func NewRenewSubscriptionsUseCase(
 	}
 }
 
-// RunOnce обрабатывает одну пачку due-подписок. Ошибка одной подписки
+// RunOnce обрабатывает одну пачку фоновой работы. Ошибка одной подписки
 // не прерывает остальные.
 func (uc *RenewSubscriptionsUseCase) RunOnce(ctx context.Context) {
+	uc.reconcileStaleInvoices(ctx)
+	uc.renewDue(ctx)
+}
+
+// reconcileStaleInvoices дорезолвливает зависшие pending-инвойсы по GetState:
+// оплаченные активируются (недостающий путь при недоставленном вебхуке),
+// протухшие/отклонённые помечаются canceled и исчезают из «Ожидает» в истории.
+func (uc *RenewSubscriptionsUseCase) reconcileStaleInvoices(ctx context.Context) {
+	log := logger.FromCtx(ctx)
+
+	stale, err := uc.invoiceRepo.FindStalePending(ctx, time.Now().Add(-stalePendingAfter), staleBatchLimit)
+	if err != nil {
+		log.Error("stale_invoices_find_failed", "err", err.Error())
+		return
+	}
+	for _, inv := range stale {
+		if inv.ProviderPaymentID == "" {
+			// Платёж у провайдера так и не был создан — счёт мёртвый, закрываем.
+			if err := uc.invoiceRepo.MarkCanceled(ctx, inv.ID); err != nil {
+				log.Warn("stale_invoice_cancel_failed", "invoice_id", inv.ID.String(), "err", err.Error())
+			}
+			continue
+		}
+		status, err := uc.activateUC.Resolve(ctx, inv)
+		if err != nil {
+			log.Warn("stale_invoice_resolve_failed", "invoice_id", inv.ID.String(), "err", err.Error())
+			continue
+		}
+		if status.Status == domain.InvoiceStatusPaid {
+			log.Info("stale_invoice_recovered", "invoice_id", inv.ID.String(), "user_id", inv.UserID.String())
+		}
+	}
+	if len(stale) > 0 {
+		log.Info("stale_invoices_reconciled", "count", len(stale))
+	}
+}
+
+func (uc *RenewSubscriptionsUseCase) renewDue(ctx context.Context) {
 	log := logger.FromCtx(ctx)
 
 	subs, err := uc.subscriptionRepo.FindDueForRenewal(ctx, time.Now(), renewalMaxAttempts, renewalRetryEvery, renewalBatchLimit)
@@ -103,13 +149,23 @@ func (uc *RenewSubscriptionsUseCase) renewOne(ctx context.Context, sub *domain.S
 		// canceled → идём на новую попытку.
 	}
 
-	// 2) Новая попытка списания. BumpRenewalAttempt до Charge — это lease:
-	// до retryEvery подписка не попадёт в выборку повторно.
-	if err := uc.subscriptionRepo.BumpRenewalAttempt(ctx, sub.ID); err != nil {
-		return fmt.Errorf("bump renewal attempt: %w", err)
+	// 2) Атомарный claim попытки (lease): из конкурентных воркеров Charge
+	// сделает ровно один.
+	claimed, err := uc.subscriptionRepo.ClaimRenewalAttempt(ctx, sub.ID, renewalRetryEvery)
+	if err != nil {
+		return fmt.Errorf("claim renewal attempt: %w", err)
+	}
+	if !claimed {
+		return nil
 	}
 
-	plan, err := uc.planRepo.FindByID(ctx, sub.PlanID)
+	// Запланированный даунгрейд вступает в силу при продлении:
+	// списываем по pending-тарифу, активация переключит план и сбросит pending.
+	planID := sub.PlanID
+	if sub.PendingPlanID != nil {
+		planID = *sub.PendingPlanID
+	}
+	plan, err := uc.planRepo.FindByID(ctx, planID)
 	if err != nil {
 		return fmt.Errorf("plan not found: %w", err)
 	}
@@ -139,7 +195,7 @@ func (uc *RenewSubscriptionsUseCase) renewOne(ctx context.Context, sub *domain.S
 		Amount:          plan.Price,
 		OrderID:         inv.ID.String(),
 		Description:     fmt.Sprintf("Продление подписки «%s» на 1 месяц", plan.Name),
-		NotificationURL: uc.appBaseURL + "/api/billing/webhook/tkassa",
+		NotificationURL: notificationURL(uc.appBaseURL),
 		CustomerEmail:   email,
 	})
 	if err != nil {
@@ -200,8 +256,7 @@ func (uc *RenewSubscriptionsUseCase) cancelInvoice(ctx context.Context, id uuid.
 func mustReload(ctx context.Context, repo domain.InvoiceRepository, id uuid.UUID) *domain.Invoice {
 	inv, err := repo.FindByID(ctx, id)
 	if err != nil {
-		// Resolve корректно обработает nil-инвойс не получится — возвращаем
-		// пустой pending, активация просто не произойдёт и будет reconcile позже.
+		// Активация просто не произойдёт сейчас — reconcile подберёт позже.
 		return &domain.Invoice{ID: id, Status: domain.InvoiceStatusPending}
 	}
 	return inv

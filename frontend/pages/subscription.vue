@@ -1,12 +1,32 @@
 <template>
   <div class="h-full overflow-y-auto bg-canvas px-6 py-12">
-    <div class="max-w-[880px] mx-auto text-center">
-      <h1 class="text-3xl font-bold text-ink mb-2">Тарифные планы</h1>
-      <p class="text-[16px] text-ink-muted mb-10">Выберите подходящий план для вашей работы</p>
+    <div class="max-w-[680px] mx-auto text-center">
+      <h1 class="text-3xl font-bold text-ink mb-2">Обновление тарифа</h1>
+      <p class="text-[16px] text-ink-muted mb-10">
+        Больше запросов, приоритетная обработка и расширенные возможности
+      </p>
+
+      <!-- Запланированный даунгрейд -->
+      <div
+        v-if="billing?.pending_plan_name && billing?.expires_at"
+        class="mb-8 px-5 py-4 bg-panel border border-warning/40 rounded-xl flex items-center justify-between gap-4 text-left"
+      >
+        <p class="text-sm text-ink-muted">
+          С {{ formatDate(billing.expires_at) }} тариф изменится на
+          <span class="font-semibold text-ink">{{ billing.pending_plan_name }}</span>
+        </p>
+        <button
+          class="px-3.5 py-2 rounded-lg border border-rim text-sm text-ink hover:bg-dimmed transition-colors cursor-pointer flex-shrink-0 disabled:opacity-60"
+          :disabled="cancelingChange"
+          @click="cancelChange"
+        >
+          Отменить
+        </button>
+      </div>
 
       <div v-if="loading" class="py-16 text-ink-faint text-sm">Загрузка тарифов…</div>
 
-      <div v-else class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8 text-left">
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8 text-left">
         <div
           v-for="plan in plans"
           :key="plan.slug"
@@ -29,7 +49,7 @@
           <h2 class="text-xl font-bold text-ink mb-2">{{ planTitles[plan.slug] ?? plan.name }}</h2>
           <div class="mb-5">
             <span class="text-3xl font-bold text-ink">{{ formatPrice(plan.price) }}</span>
-            <span v-if="plan.price > 0" class="text-sm text-ink-faint"> / мес</span>
+            <span class="text-sm text-ink-faint"> / мес</span>
           </div>
 
           <ul class="flex-1 space-y-2.5 mb-6">
@@ -47,26 +67,14 @@
           </p>
 
           <button
-            v-if="isCurrent(plan) && plan.price === 0"
-            disabled
-            class="w-full py-2.5 rounded-lg border border-rim bg-raised text-ink-muted text-sm font-medium cursor-default"
-          >
-            Текущий план
-          </button>
-          <button
-            v-else-if="plan.price > 0"
             :disabled="paying !== null"
-            class="w-full py-2.5 rounded-lg bg-brand text-white text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-60 disabled:cursor-wait"
+            class="w-full py-2.5 rounded-lg text-sm font-semibold transition-opacity disabled:opacity-60 disabled:cursor-wait"
+            :class="isDowngrade(plan)
+              ? 'border border-rim bg-raised text-ink hover:bg-dimmed'
+              : 'bg-brand text-white hover:opacity-90'"
             @click="buy(plan)"
           >
-            {{ paying === plan.slug ? 'Переходим к оплате…' : buyLabel(plan) }}
-          </button>
-          <button
-            v-else
-            disabled
-            class="w-full py-2.5 rounded-lg border border-rim bg-raised text-ink-muted text-sm font-medium cursor-default"
-          >
-            Бесплатный
+            {{ paying === plan.slug ? 'Секунду…' : buyLabel(plan) }}
           </button>
         </div>
       </div>
@@ -75,6 +83,8 @@
         Оформляя подписку, вы соглашаетесь на ежемесячные автоматические списания
         с привязанной карты до момента отмены. Отменить автопродление можно в любой
         момент в настройках — доступ сохранится до конца оплаченного периода.
+        При повышении тарифа неиспользованный остаток текущего периода
+        конвертируется в дополнительные дни нового.
       </p>
     </div>
   </div>
@@ -85,38 +95,43 @@ import { formatPrice, usePayment, type PlanInfo } from '~/composables/usePayment
 
 useHead({ title: 'Тарифы' })
 
-const { fetchPlans, checkout } = usePayment()
+const { fetchPlans, checkout, cancelPlanChange } = usePayment()
 const { billing, refresh } = useBilling()
 
 const plans = ref<PlanInfo[]>([])
 const loading = ref(true)
 const paying = ref<string | null>(null)
+const cancelingChange = ref(false)
 
 // Маркетинговые описания — локально (в БД фичи-заглушки на английском).
 const planLabels: Record<string, string> = {
-  free: 'Бесплатно',
   pro: 'Профессиональный',
   enterprise: 'Для команд',
 }
 const planTitles: Record<string, string> = {
-  free: 'Базовый',
   pro: 'Профессиональный',
   enterprise: 'Корпоративный',
 }
 const planFeatures: Record<string, string[]> = {
-  free: ['10 запросов в месяц', 'Базовая модель LLM', 'Поиск по загруженным документам'],
-  pro: ['500 запросов в месяц', 'Продвинутая модель LLM', 'Приоритетная обработка', 'История диалогов', 'Экспорт ответов'],
-  enterprise: ['Все из «Профессионального»', '5000 запросов в месяц', 'Интеграция с внутренними системами', 'SLA и техподдержка', 'Обучение на ваших документах'],
+  pro: ['100 запросов в месяц', 'Продвинутая модель LLM', 'Приоритетная обработка', 'История диалогов', 'Экспорт ответов'],
+  enterprise: ['Все из «Профессионального»', '1000 запросов в месяц', 'Интеграция с внутренними системами', 'SLA и техподдержка', 'Обучение на ваших документах'],
 }
 
-const planOrder = ['free', 'pro', 'enterprise']
+const planOrder = ['pro', 'enterprise']
 
 function isCurrent(plan: PlanInfo): boolean {
   return billing.value?.plan_slug === plan.slug
 }
 
+// Дешевле текущего активного платного тарифа → даунгрейд (вступит в силу позже).
+function isDowngrade(plan: PlanInfo): boolean {
+  const b = billing.value
+  return !!b && b.plan_price > plan.price && !!b.expires_at
+}
+
 function buyLabel(plan: PlanInfo): string {
   if (isCurrent(plan)) return `Продлить — ${formatPrice(plan.price)}`
+  if (isDowngrade(plan)) return `Перейти с ${billing.value?.expires_at ? formatDate(billing.value.expires_at) : 'нового периода'}`
   return `Оформить — ${formatPrice(plan.price)}/мес`
 }
 
@@ -128,19 +143,45 @@ async function buy(plan: PlanInfo) {
   paying.value = plan.slug
   try {
     const resp = await checkout(plan.slug)
-    window.location.href = resp.confirmation_url
+    if (resp.scheduled) {
+      await refresh()
+      useToast().show(
+        `Переход на «${planTitles[plan.slug] ?? plan.name}» запланирован${resp.effective_at ? ` на ${formatDate(resp.effective_at)}` : ''}`,
+        'success', 6000,
+      )
+      paying.value = null
+      return
+    }
+    if (resp.confirmation_url) {
+      window.location.href = resp.confirmation_url
+      return
+    }
+    throw new Error('empty checkout response')
   } catch {
     useToast().show('Не удалось создать платёж. Попробуйте позже.', 'error', 6000)
     paying.value = null
   }
 }
 
+async function cancelChange() {
+  cancelingChange.value = true
+  try {
+    await cancelPlanChange()
+    await refresh()
+    useToast().show('Смена тарифа отменена', 'success', 4000)
+  } catch {
+    useToast().show('Не удалось отменить смену тарифа', 'error', 5000)
+  } finally {
+    cancelingChange.value = false
+  }
+}
+
 onMounted(async () => {
   try {
     const [fetched] = await Promise.all([fetchPlans(), refresh()])
-    plans.value = fetched.sort(
-      (a, b) => planOrder.indexOf(a.slug) - planOrder.indexOf(b.slug),
-    )
+    plans.value = fetched
+      .filter((p) => p.price > 0)
+      .sort((a, b) => planOrder.indexOf(a.slug) - planOrder.indexOf(b.slug))
   } catch {
     useToast().show('Не удалось загрузить тарифы', 'error', 6000)
   } finally {

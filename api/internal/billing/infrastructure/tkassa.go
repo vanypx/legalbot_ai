@@ -277,63 +277,63 @@ func (p *TKassaProvider) GetSavedRebillID(ctx context.Context, customerKey strin
 	return "", nil
 }
 
-// tkassaNotification — тело вебхука. Token считается от всех корневых полей
-// кроме самого Token; bool сериализуется как "true"/"false", числа — как есть.
-type tkassaNotification struct {
-	TerminalKey string `json:"TerminalKey"`
-	OrderID     string `json:"OrderId"`
-	Success     bool   `json:"Success"`
-	Status      string `json:"Status"`
-	PaymentID   int64  `json:"PaymentId"`
-	ErrorCode   string `json:"ErrorCode"`
-	Amount      int64  `json:"Amount"`
-	CardID      int64  `json:"CardId"`
-	Pan         string `json:"Pan"`
-	ExpDate     string `json:"ExpDate"`
-	RebillID    int64  `json:"RebillId"`
-	Token       string `json:"Token"`
-}
-
+// ParseNotification разбирает вебхук и проверяет Token-подпись.
+// Token считается от ВСЕХ корневых скалярных полей кроме самого Token
+// (bool → "true"/"false", числа — как в JSON, вложенные объекты/массивы
+// вроде DATA не участвуют). Разбор через map, а не фиксированную структуру:
+// Т-Касса шлёт разные наборы полей, и немоделированное поле не должно
+// ломать подпись.
 func (p *TKassaProvider) ParseNotification(r *http.Request) (*domain.PaymentNotification, error) {
-	var n tkassaNotification
-	if err := json.NewDecoder(r.Body).Decode(&n); err != nil {
+	dec := json.NewDecoder(r.Body)
+	dec.UseNumber() // сохраняем числа как есть, без float-искажений
+
+	var raw map[string]any
+	if err := dec.Decode(&raw); err != nil {
 		return nil, fmt.Errorf("decode notification: %w", err)
 	}
 
-	params := map[string]string{
-		"TerminalKey": n.TerminalKey,
-		"OrderId":     n.OrderID,
-		"Success":     strconv.FormatBool(n.Success),
-		"Status":      n.Status,
-		"PaymentId":   strconv.FormatInt(n.PaymentID, 10),
-		"ErrorCode":   n.ErrorCode,
-		"Amount":      strconv.FormatInt(n.Amount, 10),
-	}
-	if n.CardID != 0 {
-		params["CardId"] = strconv.FormatInt(n.CardID, 10)
-	}
-	if n.Pan != "" {
-		params["Pan"] = n.Pan
-	}
-	if n.ExpDate != "" {
-		params["ExpDate"] = n.ExpDate
-	}
-	if n.RebillID != 0 {
-		params["RebillId"] = strconv.FormatInt(n.RebillID, 10)
+	token, _ := raw["Token"].(string)
+	params := make(map[string]string, len(raw))
+	for k, v := range raw {
+		if k == "Token" {
+			continue
+		}
+		switch val := v.(type) {
+		case string:
+			params[k] = val
+		case bool:
+			params[k] = strconv.FormatBool(val)
+		case json.Number:
+			params[k] = val.String()
+		default:
+			// объекты/массивы (DATA и т.п.) в подписи не участвуют
+		}
 	}
 
-	if n.TerminalKey != p.terminalKey || signToken(params, p.password) != n.Token {
+	terminalKey, _ := raw["TerminalKey"].(string)
+	if terminalKey != p.terminalKey || token == "" || signToken(params, p.password) != token {
 		return nil, fmt.Errorf("invalid notification signature")
 	}
 
-	rebillID := ""
-	if n.RebillID != 0 {
-		rebillID = strconv.FormatInt(n.RebillID, 10)
+	status, _ := raw["Status"].(string)
+	pan, _ := raw["Pan"].(string)
+	paymentID := ""
+	if num, ok := raw["PaymentId"].(json.Number); ok {
+		paymentID = num.String()
+	} else if s, ok := raw["PaymentId"].(string); ok {
+		paymentID = s
 	}
+	rebillID := ""
+	if num, ok := raw["RebillId"].(json.Number); ok {
+		rebillID = num.String()
+	} else if s, ok := raw["RebillId"].(string); ok {
+		rebillID = s
+	}
+
 	return &domain.PaymentNotification{
-		ProviderPaymentID: strconv.FormatInt(n.PaymentID, 10),
-		Status:            mapTKassaStatus(n.Status),
+		ProviderPaymentID: paymentID,
+		Status:            mapTKassaStatus(status),
 		RebillID:          rebillID,
-		CardSummary:       n.Pan,
+		CardSummary:       pan,
 	}, nil
 }

@@ -43,6 +43,7 @@ func (m *mockPlanRepo) FindAll(ctx context.Context) ([]*domain.Plan, error) {
 type mockInvoiceRepo struct {
 	invoices       map[uuid.UUID]*domain.Invoice
 	pendingRenewal *domain.Invoice
+	stalePending   []*domain.Invoice
 	canceled       []uuid.UUID
 }
 
@@ -93,6 +94,10 @@ func (m *mockInvoiceRepo) FindPendingRenewal(ctx context.Context, userID uuid.UU
 	return nil, nil
 }
 
+func (m *mockInvoiceRepo) FindStalePending(ctx context.Context, olderThan time.Time, limit int) ([]*domain.Invoice, error) {
+	return m.stalePending, nil
+}
+
 func (m *mockInvoiceRepo) SetProviderPaymentID(ctx context.Context, id uuid.UUID, providerPaymentID string) error {
 	if inv, ok := m.invoices[id]; ok {
 		inv.ProviderPaymentID = providerPaymentID
@@ -119,9 +124,11 @@ type mockSubscriptionRepo struct {
 	due             []*domain.Subscription
 	savedRebill     map[uuid.UUID]string
 	autoRenewSet    *bool
-	bumped          []uuid.UUID
+	claimed         []uuid.UUID
+	claimDenied     bool // ClaimRenewalAttempt вернёт false (lease занят)
 	downgraded      []uuid.UUID
 	downgradedPlans []uuid.UUID
+	pendingPlanSet  []*uuid.UUID
 }
 
 func newMockSubscriptionRepo() *mockSubscriptionRepo {
@@ -182,10 +189,23 @@ func (m *mockSubscriptionRepo) FindDueForRenewal(ctx context.Context, now time.T
 	return m.due, nil
 }
 
-func (m *mockSubscriptionRepo) BumpRenewalAttempt(ctx context.Context, subID uuid.UUID) error {
-	m.bumped = append(m.bumped, subID)
+func (m *mockSubscriptionRepo) ClaimRenewalAttempt(ctx context.Context, subID uuid.UUID, retryInterval time.Duration) (bool, error) {
+	if m.claimDenied {
+		return false, nil
+	}
+	m.claimed = append(m.claimed, subID)
 	if s, ok := m.subs[subID]; ok {
 		s.RenewalAttempts++
+	}
+	return true, nil
+}
+
+func (m *mockSubscriptionRepo) SetPendingPlan(ctx context.Context, userID uuid.UUID, planID *uuid.UUID) error {
+	m.pendingPlanSet = append(m.pendingPlanSet, planID)
+	for _, s := range m.subs {
+		if s.UserID == userID {
+			s.PendingPlanID = planID
+		}
 	}
 	return nil
 }

@@ -41,10 +41,15 @@ func (r *PostgresActivationRepository) ActivatePaid(ctx context.Context, p domai
 	}
 
 	// 2) Продление/смена подписки одним statement: CASE читает старые значения
-	// строки, поэтому «тот же план и не истекла → продление от expires_at,
-	// иначе → новый период от NOW()» вычисляется race-free под блокировкой строки.
-	// rebill_id/card_summary/auto_renew пишутся только при initial-платеже
-	// (COALESCE/NULLIF не нужны: пустые значения параметров не затирают старые).
+	// строки, поэтому расчёт expires_at race-free под блокировкой строки:
+	//   - тот же план, не истекла → продление от expires_at;
+	//   - другой план (апгрейд), не истекла → новый период от NOW() + остаток
+	//     старого периода, конвертированный по соотношению цен в дни нового
+	//     тарифа (оплаченное время не сгорает);
+	//   - иначе → новый период от NOW().
+	// Любая успешная активация сбрасывает pending_plan_id (последнее намерение
+	// пользователя — покупка). rebill_id/card_summary/auto_renew пишутся только
+	// при initial-платеже (пустые параметры не затирают старые значения).
 	var subID uuid.UUID
 	err = tx.QueryRowContext(ctx, `
 		UPDATE subscriptions SET
@@ -54,12 +59,20 @@ func (r *PostgresActivationRepository) ActivatePaid(ctx context.Context, p domai
 				WHEN plan_id = $2 AND status = 'active'
 					AND expires_at IS NOT NULL AND expires_at > NOW()
 				THEN expires_at + make_interval(months => $3)
+				WHEN plan_id <> $2 AND status = 'active'
+					AND expires_at IS NOT NULL AND expires_at > NOW()
+					AND (SELECT price FROM plans WHERE id = $2) > 0
+				THEN NOW() + make_interval(months => $3)
+					+ (expires_at - NOW())
+					* ((SELECT price FROM plans WHERE id = subscriptions.plan_id)::double precision
+					   / (SELECT price FROM plans WHERE id = $2)::double precision)
 				ELSE NOW() + make_interval(months => $3)
 			END,
 			rebill_id        = CASE WHEN $4 <> '' THEN $4 ELSE rebill_id END,
 			card_summary     = CASE WHEN $5 <> '' THEN $5 ELSE card_summary END,
 			auto_renew       = CASE WHEN $6 THEN TRUE ELSE auto_renew END,
 			renewal_attempts = 0,
+			pending_plan_id  = NULL,
 			updated_at       = NOW()
 		WHERE id = (
 			SELECT id FROM subscriptions WHERE user_id = $1

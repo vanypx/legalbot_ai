@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,30 +12,39 @@ import (
 	"legalbot/services/internal/pkg/logger"
 )
 
-// CreateCheckoutUseCase создаёт счёт и платёж у провайдера, возвращает URL
-// платёжной формы. Подписка НЕ трогается до подтверждения оплаты —
-// активация происходит в ActivatePaymentUseCase (вебхук/поллинг).
+// CreateCheckoutUseCase — выбор тарифа пользователем.
+//   - Апгрейд (дороже текущего) или покупка с Free/истёкшей подписки — счёт +
+//     платёж у провайдера, редирект на форму; при активации остаток старого
+//     периода конвертируется в дни нового тарифа (см. PostgresActivationRepository).
+//   - Даунгрейд (дешевле текущего активного платного) — без оплаты сейчас:
+//     планируется pending_plan, воркер спишет по новому тарифу по окончании
+//     оплаченного периода.
+//
+// Подписка НЕ трогается до подтверждения оплаты — активация в ActivatePaymentUseCase.
 type CreateCheckoutUseCase struct {
-	planRepo        domain.PlanRepository
-	invoiceRepo     domain.InvoiceRepository
-	customerRepo    domain.CustomerRepository
-	paymentProvider domain.PaymentProvider
-	appBaseURL      string
+	planRepo         domain.PlanRepository
+	invoiceRepo      domain.InvoiceRepository
+	customerRepo     domain.CustomerRepository
+	subscriptionRepo domain.SubscriptionRepository
+	paymentProvider  domain.PaymentProvider
+	appBaseURL       string
 }
 
 func NewCreateCheckoutUseCase(
 	planRepo domain.PlanRepository,
 	invoiceRepo domain.InvoiceRepository,
 	customerRepo domain.CustomerRepository,
+	subscriptionRepo domain.SubscriptionRepository,
 	paymentProvider domain.PaymentProvider,
 	appBaseURL string,
 ) *CreateCheckoutUseCase {
 	return &CreateCheckoutUseCase{
-		planRepo:        planRepo,
-		invoiceRepo:     invoiceRepo,
-		customerRepo:    customerRepo,
-		paymentProvider: paymentProvider,
-		appBaseURL:      appBaseURL,
+		planRepo:         planRepo,
+		invoiceRepo:      invoiceRepo,
+		customerRepo:     customerRepo,
+		subscriptionRepo: subscriptionRepo,
+		paymentProvider:  paymentProvider,
+		appBaseURL:       appBaseURL,
 	}
 }
 
@@ -44,11 +54,23 @@ type CreateCheckoutRequest struct {
 }
 
 type CreateCheckoutResponse struct {
-	InvoiceID       uuid.UUID `json:"invoice_id"`
-	ConfirmationURL string    `json:"confirmation_url"`
+	InvoiceID       *uuid.UUID `json:"invoice_id,omitempty"`
+	ConfirmationURL string     `json:"confirmation_url,omitempty"`
+	// Scheduled=true — оплата не требуется: даунгрейд вступит в силу EffectiveAt.
+	Scheduled   bool       `json:"scheduled,omitempty"`
+	EffectiveAt *time.Time `json:"effective_at,omitempty"`
 }
 
 var ErrFreePlan = errors.New("plan is free, nothing to pay")
+
+// notificationURL: Т-Касса требует доступный извне URL — локальный http://
+// не отправляем (активация пройдёт поллингом/reconcile-воркером).
+func notificationURL(appBaseURL string) string {
+	if strings.HasPrefix(appBaseURL, "https://") {
+		return appBaseURL + "/api/billing/webhook/tkassa"
+	}
+	return ""
+}
 
 func (uc *CreateCheckoutUseCase) Execute(ctx context.Context, req CreateCheckoutRequest) (*CreateCheckoutResponse, error) {
 	plan, err := uc.planRepo.FindBySlug(ctx, req.PlanSlug)
@@ -57,6 +79,21 @@ func (uc *CreateCheckoutUseCase) Execute(ctx context.Context, req CreateCheckout
 	}
 	if plan.Price == 0 {
 		return nil, ErrFreePlan
+	}
+
+	// Даунгрейд активной платной подписки → планируем смену, не списываем.
+	if sub, err := uc.subscriptionRepo.FindByUserID(ctx, req.UserID); err == nil &&
+		sub.Status == "active" && sub.ExpiresAt != nil && time.Now().Before(*sub.ExpiresAt) {
+		if current, err := uc.planRepo.FindByID(ctx, sub.PlanID); err == nil &&
+			current.Price > plan.Price {
+			if err := uc.subscriptionRepo.SetPendingPlan(ctx, req.UserID, &plan.ID); err != nil {
+				return nil, fmt.Errorf("schedule plan change: %w", err)
+			}
+			logger.FromCtx(ctx).Info("plan_downgrade_scheduled",
+				"user_id", req.UserID.String(), "from", current.Slug, "to", plan.Slug,
+				"effective_at", sub.ExpiresAt)
+			return &CreateCheckoutResponse{Scheduled: true, EffectiveAt: sub.ExpiresAt}, nil
+		}
 	}
 
 	email, err := uc.customerRepo.GetEmail(ctx, req.UserID)
@@ -91,7 +128,7 @@ func (uc *CreateCheckoutUseCase) Execute(ctx context.Context, req CreateCheckout
 		CustomerKey:     req.UserID.String(),
 		SuccessURL:      resultURL,
 		FailURL:         resultURL,
-		NotificationURL: uc.appBaseURL + "/api/billing/webhook/tkassa",
+		NotificationURL: notificationURL(uc.appBaseURL),
 		CustomerEmail:   email,
 	})
 	if err != nil {
@@ -110,7 +147,24 @@ func (uc *CreateCheckoutUseCase) Execute(ctx context.Context, req CreateCheckout
 		"invoice_id", inv.ID.String(), "plan", plan.Slug, "amount", plan.Price, "provider_payment_id", payment.ID)
 
 	return &CreateCheckoutResponse{
-		InvoiceID:       inv.ID,
+		InvoiceID:       &inv.ID,
 		ConfirmationURL: payment.ConfirmationURL,
 	}, nil
+}
+
+// CancelPlanChangeUseCase — отмена запланированного даунгрейда.
+type CancelPlanChangeUseCase struct {
+	subscriptionRepo domain.SubscriptionRepository
+}
+
+func NewCancelPlanChangeUseCase(subscriptionRepo domain.SubscriptionRepository) *CancelPlanChangeUseCase {
+	return &CancelPlanChangeUseCase{subscriptionRepo: subscriptionRepo}
+}
+
+func (uc *CancelPlanChangeUseCase) Execute(ctx context.Context, userID uuid.UUID) error {
+	if err := uc.subscriptionRepo.SetPendingPlan(ctx, userID, nil); err != nil {
+		return fmt.Errorf("cancel plan change: %w", err)
+	}
+	logger.FromCtx(ctx).Info("plan_change_canceled", "user_id", userID.String())
+	return nil
 }

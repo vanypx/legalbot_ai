@@ -104,6 +104,23 @@
             </div>
           </div>
 
+          <!-- Запланированная смена тарифа -->
+          <div v-if="billing.pending_plan_name && billing.expires_at" class="flex items-center justify-between gap-4 pt-1">
+            <div>
+              <p class="text-[15px] font-medium text-ink">Смена тарифа</p>
+              <p class="text-sm text-ink-muted">
+                С {{ formatDate(billing.expires_at) }} — «{{ billing.pending_plan_name }}»
+              </p>
+            </div>
+            <button
+              class="px-4 py-2 rounded-lg border border-rim text-sm text-ink hover:bg-dimmed transition-colors cursor-pointer disabled:opacity-60"
+              :disabled="planChangeLoading"
+              @click="onCancelPlanChange"
+            >
+              Отменить
+            </button>
+          </div>
+
           <!-- Автопродление (только для платных тарифов) -->
           <div v-if="billing.plan_price > 0" class="flex items-center justify-between gap-4 pt-1">
             <div>
@@ -321,10 +338,24 @@ const { theme, toggle } = useTheme()
 const { palette, palettes, set: setPalette } = usePalette()
 const { user, isLoggedIn, logout, changePassword } = useAuth()
 const { billing, usagePercent, refresh: refreshBilling } = useBilling()
-const { fetchPayments, setAutoRenew } = usePayment()
+const { fetchPayments, setAutoRenew, cancelPlanChange } = usePayment()
 
 const payments = ref<PaymentItem[]>([])
 const autoRenewLoading = ref(false)
+const planChangeLoading = ref(false)
+
+async function onCancelPlanChange() {
+  planChangeLoading.value = true
+  try {
+    await cancelPlanChange()
+    await refreshBilling()
+    useToast().show('Смена тарифа отменена', 'success', 4000)
+  } catch {
+    useToast().show('Не удалось отменить смену тарифа', 'error', 5000)
+  } finally {
+    planChangeLoading.value = false
+  }
+}
 
 onMounted(() => {
   if (isLoggedIn.value) {

@@ -29,12 +29,18 @@ type SubscriptionRepository interface {
 	SaveRebillID(ctx context.Context, subID uuid.UUID, rebillID, cardSummary string) error
 	// FindDueForRenewal выбирает подписки к автосписанию: active, auto_renew,
 	// rebill_id есть, expires_at <= now, attempts < maxAttempts и с прошлой попытки
-	// прошло >= retryInterval (пейсинг ретраев + lease от конкурентного инстанса).
+	// прошло >= retryInterval (пейсинг ретраев).
 	FindDueForRenewal(ctx context.Context, now time.Time, maxAttempts int, retryInterval time.Duration, limit int) ([]*Subscription, error)
-	// BumpRenewalAttempt фиксирует попытку списания (attempts+1, last_renewal_at=now).
-	BumpRenewalAttempt(ctx context.Context, subID uuid.UUID) error
-	// DowngradeToFree переводит подписку на Free (expires_at=NULL, auto_renew=false).
+	// ClaimRenewalAttempt атомарно захватывает право на попытку списания
+	// (attempts+1, last_renewal_at=now, но только если с прошлой попытки прошло
+	// >= retryInterval). claimed=false — попытку уже забрал другой инстанс;
+	// это lease, защищающий от двойного Charge при конкурентных воркерах.
+	ClaimRenewalAttempt(ctx context.Context, subID uuid.UUID, retryInterval time.Duration) (claimed bool, err error)
+	// DowngradeToFree переводит подписку на Free (expires_at=NULL, auto_renew=false,
+	// pending_plan_id=NULL).
 	DowngradeToFree(ctx context.Context, subID uuid.UUID, freePlanID uuid.UUID) error
+	// SetPendingPlan планирует смену тарифа по окончании периода (nil — отменить).
+	SetPendingPlan(ctx context.Context, userID uuid.UUID, planID *uuid.UUID) error
 }
 
 // UsageRepository определяет интерфейс для работы с использованием
@@ -53,6 +59,10 @@ type InvoiceRepository interface {
 	// FindPendingRenewal возвращает висящий pending renewal-invoice подписки
 	// с уже созданным платежом у провайдера (для reconcile перед новым Charge).
 	FindPendingRenewal(ctx context.Context, userID uuid.UUID) (*Invoice, error)
+	// FindStalePending возвращает зависшие pending-инвойсы старше olderThan —
+	// для фонового reconcile (оплата прошла, но вебхук не дошёл и пользователь
+	// не вернулся на result-страницу) и закрытия протухших чекаутов.
+	FindStalePending(ctx context.Context, olderThan time.Time, limit int) ([]*Invoice, error)
 	SetProviderPaymentID(ctx context.Context, id uuid.UUID, providerPaymentID string) error
 	// MarkCanceled переводит pending → canceled (идемпотентно: WHERE status='pending').
 	MarkCanceled(ctx context.Context, id uuid.UUID) error

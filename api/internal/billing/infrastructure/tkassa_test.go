@@ -97,6 +97,32 @@ func TestParseNotification(t *testing.T) {
 	}
 }
 
+// Немоделированное корневое поле (Т-Касса шлёт разные наборы) не должно
+// ломать проверку подписи — Token считается по всем скалярным полям из map.
+func TestParseNotificationUnknownFieldKeepsSignatureValid(t *testing.T) {
+	p := testProvider("")
+
+	payload := map[string]any{
+		"TerminalKey": "TestTerminal",
+		"OrderId":     "order-2",
+		"Success":     true,
+		"Status":      "CONFIRMED",
+		"PaymentId":   int64(42),
+		"ErrorCode":   "0",
+		"Amount":      int64(1000),
+		"Rrn":         "330512127406", // поле, которого нет в нашей модели
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/webhook", notificationBody(t, p, payload))
+	n, err := p.ParseNotification(req)
+	if err != nil {
+		t.Fatalf("ParseNotification with unknown field: %v", err)
+	}
+	if n.ProviderPaymentID != "42" || n.Status != domain.PaymentStatusSucceeded {
+		t.Errorf("notification = %+v", n)
+	}
+}
+
 func TestParseNotificationBadSignature(t *testing.T) {
 	p := testProvider("")
 

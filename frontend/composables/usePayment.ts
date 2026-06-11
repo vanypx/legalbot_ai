@@ -8,8 +8,11 @@ export interface PlanInfo {
 }
 
 export interface CheckoutResponse {
-  invoice_id: string
-  confirmation_url: string
+  invoice_id?: string
+  confirmation_url?: string
+  // Даунгрейд: оплата не требуется, тариф сменится по окончании периода.
+  scheduled?: boolean
+  effective_at?: string
 }
 
 export interface PaymentItem {
@@ -74,5 +77,12 @@ export function usePayment() {
     })
   }
 
-  return { fetchPlans, checkout, fetchPayments, fetchPaymentStatus, setAutoRenew }
+  async function cancelPlanChange(): Promise<void> {
+    await $fetch(`${api}/billing/cancel-plan-change`, {
+      method: 'POST',
+      credentials: 'include',
+    })
+  }
+
+  return { fetchPlans, checkout, fetchPayments, fetchPaymentStatus, setAutoRenew, cancelPlanChange }
 }

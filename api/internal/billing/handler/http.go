@@ -20,6 +20,7 @@ type BillingHandler struct {
 	listPaymentsUC   *usecase.ListPaymentsUseCase
 	listPlansUC      *usecase.ListPlansUseCase
 	setAutoRenewUC   *usecase.SetAutoRenewUseCase
+	cancelPlanUC     *usecase.CancelPlanChangeUseCase
 }
 
 func NewBillingHandler(
@@ -31,6 +32,7 @@ func NewBillingHandler(
 	listPaymentsUC *usecase.ListPaymentsUseCase,
 	listPlansUC *usecase.ListPlansUseCase,
 	setAutoRenewUC *usecase.SetAutoRenewUseCase,
+	cancelPlanUC *usecase.CancelPlanChangeUseCase,
 ) *BillingHandler {
 	return &BillingHandler{
 		checkLimitsUC:    checkLimitsUC,
@@ -41,6 +43,7 @@ func NewBillingHandler(
 		listPaymentsUC:   listPaymentsUC,
 		listPlansUC:      listPlansUC,
 		setAutoRenewUC:   setAutoRenewUC,
+		cancelPlanUC:     cancelPlanUC,
 	}
 }
 
@@ -51,6 +54,7 @@ func (h *BillingHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/billing/payments", h.handleListPayments)
 	mux.HandleFunc("/api/billing/payments/", h.handlePaymentStatus) // subtree: /api/billing/payments/{id}
 	mux.HandleFunc("/api/billing/auto-renew", h.handleAutoRenew)
+	mux.HandleFunc("/api/billing/cancel-plan-change", h.handleCancelPlanChange)
 }
 
 func (h *BillingHandler) handleMe(w http.ResponseWriter, r *http.Request) {
@@ -194,6 +198,24 @@ func (h *BillingHandler) handleAutoRenew(w http.ResponseWriter, r *http.Request)
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+// handleCancelPlanChange — отмена запланированного даунгрейда тарифа.
+func (h *BillingHandler) handleCancelPlanChange(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	userID, ok := currentBillingUserID(r)
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if err := h.cancelPlanUC.Execute(r.Context(), userID); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

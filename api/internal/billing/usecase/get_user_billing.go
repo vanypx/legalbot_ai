@@ -40,6 +40,9 @@ type UserBillingResponse struct {
 	AutoRenew     bool       `json:"auto_renew"`
 	CardSummary   string     `json:"card_summary,omitempty"`
 	PlanPrice     int64      `json:"plan_price"` // в копейках — для «спишется N ₽»
+	// Запланированный даунгрейд (вступит в силу с expires_at).
+	PendingPlanSlug string `json:"pending_plan_slug,omitempty"`
+	PendingPlanName string `json:"pending_plan_name,omitempty"`
 }
 
 func (uc *GetUserBillingUseCase) Execute(ctx context.Context, userID uuid.UUID) (*UserBillingResponse, error) {
@@ -65,7 +68,7 @@ func (uc *GetUserBillingUseCase) Execute(ctx context.Context, userID uuid.UUID) 
 		used = usage.Count
 	}
 
-	return &UserBillingResponse{
+	resp := &UserBillingResponse{
 		PlanSlug:      plan.Slug,
 		PlanName:      plan.Name,
 		Status:        sub.Status,
@@ -75,5 +78,12 @@ func (uc *GetUserBillingUseCase) Execute(ctx context.Context, userID uuid.UUID) 
 		AutoRenew:     sub.AutoRenew,
 		CardSummary:   sub.CardSummary,
 		PlanPrice:     plan.Price,
-	}, nil
+	}
+	if sub.PendingPlanID != nil {
+		if pending, err := uc.planRepo.FindByID(ctx, *sub.PendingPlanID); err == nil {
+			resp.PendingPlanSlug = pending.Slug
+			resp.PendingPlanName = pending.Name
+		}
+	}
+	return resp, nil
 }

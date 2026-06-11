@@ -117,6 +117,31 @@ func (r *PostgresInvoiceRepository) FindPendingRenewal(ctx context.Context, user
 	return inv, err
 }
 
+func (r *PostgresInvoiceRepository) FindStalePending(ctx context.Context, olderThan time.Time, limit int) ([]*domain.Invoice, error) {
+	query := `
+		SELECT ` + invoiceColumns + `
+		FROM invoices
+		WHERE status = $1 AND created_at < $2
+		ORDER BY created_at
+		LIMIT $3
+	`
+	rows, err := r.db.QueryContext(ctx, query, domain.InvoiceStatusPending, olderThan, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var invoices []*domain.Invoice
+	for rows.Next() {
+		inv, err := r.scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		invoices = append(invoices, inv)
+	}
+	return invoices, rows.Err()
+}
+
 func (r *PostgresInvoiceRepository) SetProviderPaymentID(ctx context.Context, id uuid.UUID, providerPaymentID string) error {
 	query := `UPDATE invoices SET provider_payment_id = $2, updated_at = NOW() WHERE id = $1`
 	_, err := r.db.ExecContext(ctx, query, id, providerPaymentID)

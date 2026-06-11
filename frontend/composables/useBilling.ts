@@ -8,6 +8,9 @@ interface BillingInfo {
   auto_renew: boolean
   card_summary?: string
   plan_price: number // в копейках
+  // Запланированный даунгрейд (вступит в силу с expires_at)
+  pending_plan_slug?: string
+  pending_plan_name?: string
 }
 
 const billing = ref<BillingInfo | null>(null)

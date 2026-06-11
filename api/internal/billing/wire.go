@@ -55,18 +55,19 @@ func Wire(db *sql.DB, cfg Config) *Module {
 	checkLimitsUC := usecase.NewCheckLimitsUseCase(subscriptionRepo, usageRepo, planRepo, resolver)
 	recordUsageUC := usecase.NewRecordUsageUseCase(usageRepo)
 	getUserBillingUC := usecase.NewGetUserBillingUseCase(subscriptionRepo, planRepo, usageRepo, resolver)
-	createCheckoutUC := usecase.NewCreateCheckoutUseCase(planRepo, invoiceRepo, customerRepo, paymentProvider, cfg.AppBaseURL)
+	createCheckoutUC := usecase.NewCreateCheckoutUseCase(planRepo, invoiceRepo, customerRepo, subscriptionRepo, paymentProvider, cfg.AppBaseURL)
 	activateUC := usecase.NewActivatePaymentUseCase(invoiceRepo, subscriptionRepo, activationRepo, paymentProvider)
 	listPaymentsUC := usecase.NewListPaymentsUseCase(invoiceRepo, planRepo)
 	listPlansUC := usecase.NewListPlansUseCase(planRepo)
 	setAutoRenewUC := usecase.NewSetAutoRenewUseCase(subscriptionRepo)
+	cancelPlanUC := usecase.NewCancelPlanChangeUseCase(subscriptionRepo)
 	renewUC := usecase.NewRenewSubscriptionsUseCase(
 		subscriptionRepo, invoiceRepo, planRepo, customerRepo, paymentProvider, activateUC, cfg.AppBaseURL)
 
 	return &Module{
 		Handler: handler.NewBillingHandler(
 			checkLimitsUC, recordUsageUC, getUserBillingUC,
-			createCheckoutUC, activateUC, listPaymentsUC, listPlansUC, setAutoRenewUC),
+			createCheckoutUC, activateUC, listPaymentsUC, listPlansUC, setAutoRenewUC, cancelPlanUC),
 		WebhookHandler:     handler.NewTKassaWebhookHandler(paymentProvider, activateUC),
 		CheckLimits:        checkLimitsUC,
 		RecordUsage:        recordUsageUC,

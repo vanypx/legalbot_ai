@@ -26,7 +26,7 @@ func nullableTime(t *time.Time) sql.NullTime {
 }
 
 const subscriptionColumns = `id, user_id, plan_id, status, started_at, expires_at, created_at, updated_at,
-	auto_renew, rebill_id, card_summary, renewal_attempts, last_renewal_at`
+	auto_renew, rebill_id, card_summary, renewal_attempts, last_renewal_at, pending_plan_id`
 
 func (r *PostgresSubscriptionRepository) scan(row interface {
 	Scan(dest ...any) error
@@ -37,10 +37,11 @@ func (r *PostgresSubscriptionRepository) scan(row interface {
 		rebillID      sql.NullString
 		cardSummary   sql.NullString
 		lastRenewalAt sql.NullTime
+		pendingPlanID uuid.NullUUID
 	)
 	if err := row.Scan(
 		&sub.ID, &sub.UserID, &sub.PlanID, &sub.Status, &sub.StartedAt, &expiresAt, &sub.CreatedAt, &sub.UpdatedAt,
-		&sub.AutoRenew, &rebillID, &cardSummary, &sub.RenewalAttempts, &lastRenewalAt,
+		&sub.AutoRenew, &rebillID, &cardSummary, &sub.RenewalAttempts, &lastRenewalAt, &pendingPlanID,
 	); err != nil {
 		return nil, err
 	}
@@ -53,6 +54,10 @@ func (r *PostgresSubscriptionRepository) scan(row interface {
 	if lastRenewalAt.Valid {
 		t := lastRenewalAt.Time
 		sub.LastRenewalAt = &t
+	}
+	if pendingPlanID.Valid {
+		id := pendingPlanID.UUID
+		sub.PendingPlanID = &id
 	}
 	return sub, nil
 }
@@ -169,23 +174,47 @@ func (r *PostgresSubscriptionRepository) FindDueForRenewal(
 	return subs, rows.Err()
 }
 
-func (r *PostgresSubscriptionRepository) BumpRenewalAttempt(ctx context.Context, subID uuid.UUID) error {
+func (r *PostgresSubscriptionRepository) ClaimRenewalAttempt(ctx context.Context, subID uuid.UUID, retryInterval time.Duration) (bool, error) {
+	// Атомарный claim: условие по last_renewal_at внутри UPDATE гарантирует,
+	// что из конкурентных воркеров попытку заберёт ровно один.
 	query := `
 		UPDATE subscriptions
 		SET renewal_attempts = renewal_attempts + 1, last_renewal_at = NOW(), updated_at = NOW()
 		WHERE id = $1
+		  AND (last_renewal_at IS NULL OR last_renewal_at < NOW() - make_interval(secs => $2))
+		RETURNING id
 	`
-	_, err := r.db.ExecContext(ctx, query, subID)
-	return err
+	var claimed uuid.UUID
+	err := r.db.QueryRowContext(ctx, query, subID, retryInterval.Seconds()).Scan(&claimed)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (r *PostgresSubscriptionRepository) DowngradeToFree(ctx context.Context, subID uuid.UUID, freePlanID uuid.UUID) error {
 	query := `
 		UPDATE subscriptions
 		SET plan_id = $2, status = 'active', expires_at = NULL,
-		    auto_renew = FALSE, renewal_attempts = 0, updated_at = NOW()
+		    auto_renew = FALSE, renewal_attempts = 0, pending_plan_id = NULL, updated_at = NOW()
 		WHERE id = $1
 	`
 	_, err := r.db.ExecContext(ctx, query, subID, freePlanID)
+	return err
+}
+
+func (r *PostgresSubscriptionRepository) SetPendingPlan(ctx context.Context, userID uuid.UUID, planID *uuid.UUID) error {
+	var val uuid.NullUUID
+	if planID != nil {
+		val = uuid.NullUUID{UUID: *planID, Valid: true}
+	}
+	query := `
+		UPDATE subscriptions SET pending_plan_id = $2, updated_at = NOW()
+		WHERE id = (
+			SELECT id FROM subscriptions WHERE user_id = $1
+			ORDER BY created_at DESC LIMIT 1
+		)
+	`
+	_, err := r.db.ExecContext(ctx, query, userID, val)
 	return err
 }
