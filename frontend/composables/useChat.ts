@@ -143,6 +143,7 @@ export function useChat() {
         useToast().show('Лимит запросов исчерпан. Обновите подписку.', 'error', 6000)
         const msg = messages.value[msgIndex]
         if (msg) { msg.content = 'Лимит запросов исчерпан'; msg.isStreaming = false }
+        navigateTo('/subscription')
         return
       }
       if (response.status === 401) {

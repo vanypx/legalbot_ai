@@ -9,7 +9,7 @@
 
         <!-- Dropzone -->
         <div
-          class="dropzone flex flex-col items-center gap-2 py-7 px-6 border-2 border-dashed rounded-lg cursor-pointer transition-all text-sm"
+          class="dropzone flex flex-col items-center gap-2 py-7 px-6 border-2 border-dashed rounded-lg cursor-pointer transition-colors text-sm"
           :class="dragging
             ? 'border-brand bg-brand-dim text-ink-muted'
             : file
@@ -38,12 +38,12 @@
         </div>
 
         <!-- Form fields -->
-        <div class="flex gap-3">
+        <div class="flex flex-col sm:flex-row gap-3">
           <div class="flex-1 flex flex-col gap-1.5">
             <label class="text-xs font-medium text-ink-muted">Название</label>
             <input v-model="title" type="text" placeholder="Трудовой кодекс РФ" class="admin-input" />
           </div>
-          <div class="flex-none w-44 flex flex-col gap-1.5">
+          <div class="flex-none sm:w-44 flex flex-col gap-1.5">
             <label class="text-xs font-medium text-ink-muted">Тип документа</label>
             <select v-model="docType" class="admin-input">
               <option value="kodeks">Кодекс</option>
@@ -66,7 +66,7 @@
             <span>{{ jobProgressPct(job) }}%</span>
           </div>
           <div class="h-1.5 bg-rim rounded-full overflow-hidden">
-            <div class="h-full bg-brand rounded-full transition-all duration-400" :style="{ width: jobProgressPct(job) + '%' }" />
+            <div class="h-full bg-brand rounded-full transition-[width] duration-300" :style="{ width: jobProgressPct(job) + '%' }" />
           </div>
         </div>
 

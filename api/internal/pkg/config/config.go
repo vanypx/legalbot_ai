@@ -13,6 +13,14 @@ type Config struct {
 	Env           string
 	RAGServiceURL string
 	IngestAPIKey  string
+
+	// Платежи (Т-Касса). PaymentProvider=stub — разработка без ключей.
+	PaymentProvider   string
+	TKassaTerminalKey string
+	TKassaPassword    string
+	TKassaTaxation    string
+	TKassaSendReceipt bool
+	AppBaseURL        string // публичный URL фронтенда — для SuccessURL/FailURL/NotificationURL
 }
 
 func Load() *Config {
@@ -25,6 +33,13 @@ func Load() *Config {
 		Env:           getEnv("ENV", "development"),
 		RAGServiceURL: getEnv("RAG_SERVICE_URL", "http://localhost:8000"),
 		IngestAPIKey:  getEnv("INGEST_API_KEY", ""),
+
+		PaymentProvider:   getEnv("PAYMENT_PROVIDER", "stub"),
+		TKassaTerminalKey: getEnv("TKASSA_TERMINAL_KEY", ""),
+		TKassaPassword:    getEnv("TKASSA_PASSWORD", ""),
+		TKassaTaxation:    getEnv("TKASSA_TAXATION", "usn_income"),
+		TKassaSendReceipt: getEnv("TKASSA_SEND_RECEIPT", "true") == "true",
+		AppBaseURL:        getEnv("APP_BASE_URL", "http://localhost:3000"),
 	}
 }
 

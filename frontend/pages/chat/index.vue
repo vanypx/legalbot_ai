@@ -3,11 +3,11 @@
     <div ref="messagesRef" class="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4">
 
       <!-- Welcome screen — лого + категориальные карточки -->
-      <div v-if="!messages.length" class="flex flex-col items-center justify-center min-h-full gap-8 py-12">
+      <div v-if="!messages.length" class="flex flex-col items-center justify-center min-h-full gap-6 py-8 sm:gap-8 sm:py-12">
 
         <!-- Brand: старый логотип + параграф -->
         <div class="flex flex-col items-center gap-4 text-center">
-          <img src="/favicon.svg" width="80" height="80" alt="LegalBot" class="rounded-2xl" />
+          <img src="/favicon-black.svg" width="80" height="80" alt="LegalBot" class="rounded-2xl ring-1 ring-rim" />
           <div class="flex flex-col gap-1.5">
             <h1 class="text-3xl font-display font-bold tracking-tight text-ink">LegalBot</h1>
             <p class="text-base text-ink-muted max-w-md">Юридический ассистент по законодательству РФ</p>
@@ -24,7 +24,7 @@
           <button
             v-for="(cat, i) in categories" :key="cat.title"
             :style="{ '--stagger': `${i * 60}ms` }"
-            class="cat-card group flex items-start gap-3 p-4 rounded-xl border border-rim bg-panel hover:bg-dimmed hover:border-rim-strong transition-all text-left cursor-pointer"
+            class="cat-card group flex items-start gap-3 p-4 rounded-xl border border-rim bg-panel hover:bg-dimmed hover:border-rim-strong transition-[transform,background-color,border-color] duration-base text-left cursor-pointer"
             @click="send(cat.query)"
           >
             <span

@@ -1,5 +1,5 @@
 <template>
-  <div class="toast-container">
+  <div class="toast-container" role="status" aria-live="polite">
     <TransitionGroup name="toast">
       <div
         v-for="t in toasts"
@@ -82,4 +82,10 @@ const { toasts, dismiss } = useToast()
 .toast-enter-active, .toast-leave-active { transition: all 0.25s ease; }
 .toast-enter-from { opacity: 0; transform: translateX(20px); }
 .toast-leave-to { opacity: 0; transform: translateX(20px); }
+
+/* На узких экранах: во всю ширину, иначе max-width 380px вылезал за viewport. */
+@media (max-width: 480px) {
+  .toast-container { left: 16px; right: 16px; top: 12px; }
+  .toast { min-width: 0; max-width: none; width: 100%; }
+}
 </style>

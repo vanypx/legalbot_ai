@@ -1,19 +1,32 @@
 <template>
+  <!-- Backdrop под мобильным drawer'ом -->
+  <Transition name="backdrop-fade">
+    <div
+      v-if="isMobile && mobileOpen"
+      class="fixed inset-0 z-40 bg-black/50"
+      aria-hidden="true"
+      @click="closeMobile"
+    />
+  </Transition>
+
   <aside
     class="flex flex-col h-screen bg-sidebar border-r border-rim flex-shrink-0 overflow-hidden"
-    :class="[sidebarOpen ? 'w-[260px]' : 'w-[52px]', sidebarReady ? 'transition-[width] duration-250 ease-in-out' : '']"
+    :class="isMobile
+      ? ['fixed inset-y-0 left-0 z-50 w-[280px] transition-transform duration-slow ease-out-soft',
+         mobileOpen ? 'translate-x-0 shadow-high' : '-translate-x-full']
+      : [sidebarOpen ? 'w-[260px]' : 'w-[52px]', sidebarReady ? 'transition-[width] duration-200 ease-out-soft' : '']"
   >
     <!-- ─── Header (logo + collapse) ──────────────────────── -->
     <div class="px-2 pt-2 pb-2 flex-shrink-0">
       <div
         class="flex items-center h-9 px-[10px] rounded-lg overflow-hidden transition-colors"
-        :class="!sidebarOpen ? 'cursor-pointer text-ink-faint hover:text-ink hover:bg-dimmed' : 'text-ink'"
-        :title="!sidebarOpen ? 'Развернуть' : ''"
-        @click="!sidebarOpen && toggle()"
+        :class="!expanded ? 'cursor-pointer text-ink-faint hover:text-ink hover:bg-dimmed' : 'text-ink'"
+        :title="!expanded ? 'Развернуть' : ''"
+        @click="!expanded && toggle()"
       >
         <button
           class="sidebar-label flex-shrink-0 flex items-center justify-center cursor-pointer"
-          :class="!sidebarOpen ? 'label-show' : 'label-hide'"
+          :class="!expanded ? 'label-show' : 'label-hide'"
           title="Развернуть"
           @click.stop="toggle"
         >
@@ -28,17 +41,17 @@
 
         <div
           class="sidebar-label flex items-center gap-1.5 flex-1 min-w-0"
-          :class="sidebarOpen ? 'label-show' : 'label-hide'"
+          :class="expanded ? 'label-show' : 'label-hide'"
         >
           <span class="text-[16px] font-semibold text-ink whitespace-nowrap">LegalBot</span>
-          <img src="/favicon.svg" width="20" height="20" alt="LegalBot" class="flex-shrink-0 rounded" />
+          <img src="/favicon-black.svg" width="20" height="20" alt="LegalBot" class="flex-shrink-0 rounded ring-1 ring-rim" />
         </div>
 
         <button
           class="sidebar-label flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-lg text-ink-faint hover:text-ink hover:bg-dimmed transition-colors cursor-pointer"
-          :class="sidebarOpen ? 'label-show' : 'label-hide'"
-          title="Свернуть"
-          @click.stop="toggle"
+          :class="expanded ? 'label-show' : 'label-hide'"
+          :title="isMobile ? 'Закрыть меню' : 'Свернуть'"
+          @click.stop="handleToggle"
         >
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
             <rect x="1.5" y="1.5" width="13" height="13" rx="2"/>
@@ -54,7 +67,7 @@
     <!-- ─── Tab switcher (Чат / Анализ) ───────────────────── -->
     <div class="px-2 pb-2 flex-shrink-0">
       <!-- Open: flat two-button row, такой же высоты как "Новый <чат|анализ>" -->
-      <div v-if="sidebarOpen" class="flex items-center gap-1" role="tablist">
+      <div v-if="expanded" class="flex items-center gap-1" role="tablist">
         <button
           class="sidebar-nav-item flex-1 justify-start"
           :class="currentMode === 'chat' ? 'sidebar-nav-active' : ''"
@@ -113,7 +126,7 @@
           stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="flex-shrink-0">
           <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
         </svg>
-        <span class="sidebar-label" :class="sidebarOpen ? 'label-show' : 'label-hide'">{{ primaryLabel }}</span>
+        <span class="sidebar-label" :class="expanded ? 'label-show' : 'label-hide'">{{ primaryLabel }}</span>
       </button>
     </div>
 
@@ -122,7 +135,7 @@
          позиционировался строго внутри списка, а не вылазил на main-area. -->
     <div
       class="flex-1 overflow-y-auto overflow-x-hidden px-2 py-1 relative transition-opacity duration-150"
-      :class="sidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'"
+      :class="expanded ? 'opacity-100' : 'opacity-0 pointer-events-none'"
     >
       <!-- Cross-fade между списками Чат ↔ Анализ при переключении табов.
            Внутри каждого блока — TransitionGroup для stagger новых элементов. -->
@@ -133,13 +146,13 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="flex-shrink-0 opacity-60">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
             </svg>
-            <span class="sidebar-label text-ink-faint text-xs" :class="sidebarOpen ? 'label-show' : 'label-hide'">Нет диалогов</span>
+            <span class="sidebar-label text-ink-faint text-xs" :class="expanded ? 'label-show' : 'label-hide'">Нет диалогов</span>
           </div>
           <TransitionGroup v-else name="sidebar-item" tag="div">
             <div
               v-for="conv in conversations"
               :key="conv.id"
-              class="relative flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer text-sm transition-all duration-150 mb-0.5 overflow-hidden"
+              class="relative flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer text-sm transition-colors duration-150 mb-0.5 overflow-hidden"
               :class="conv.id === currentConversationId
                 ? 'bg-brand-dim text-ink'
                 : 'text-ink-muted hover:bg-panel hover:text-ink'"
@@ -163,13 +176,13 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="flex-shrink-0 opacity-60">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
             </svg>
-            <span class="sidebar-label text-ink-faint text-xs" :class="sidebarOpen ? 'label-show' : 'label-hide'">Нет анализов</span>
+            <span class="sidebar-label text-ink-faint text-xs" :class="expanded ? 'label-show' : 'label-hide'">Нет анализов</span>
           </div>
           <TransitionGroup v-else name="sidebar-item" tag="div">
             <div
               v-for="a in analyses"
               :key="a.id"
-              class="group relative flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer text-sm transition-all duration-150 mb-0.5 overflow-hidden"
+              class="group relative flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer text-sm transition-colors duration-150 mb-0.5 overflow-hidden"
               :class="a.id === currentAnalysisId
                 ? 'bg-brand-dim text-ink'
                 : 'text-ink-muted hover:bg-panel hover:text-ink'"
@@ -204,21 +217,21 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="flex-shrink-0">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
         </svg>
-        <span class="sidebar-label" :class="sidebarOpen ? 'label-show' : 'label-hide'">База знаний</span>
+        <span class="sidebar-label" :class="expanded ? 'label-show' : 'label-hide'">База знаний</span>
       </NuxtLink>
 
       <NuxtLink to="/settings" class="sidebar-nav-item" active-class="sidebar-nav-active">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="flex-shrink-0">
           <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
-        <span class="sidebar-label" :class="sidebarOpen ? 'label-show' : 'label-hide'">Настройки</span>
+        <span class="sidebar-label" :class="expanded ? 'label-show' : 'label-hide'">Настройки</span>
       </NuxtLink>
 
       <NuxtLink to="/subscription" class="sidebar-nav-item" active-class="sidebar-nav-active">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="flex-shrink-0">
           <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
         </svg>
-        <span class="sidebar-label" :class="sidebarOpen ? 'label-show' : 'label-hide'">Подписка</span>
+        <span class="sidebar-label" :class="expanded ? 'label-show' : 'label-hide'">Подписка</span>
       </NuxtLink>
 
       <button class="sidebar-nav-item w-full" :title="theme === 'dark' ? 'Светлая тема' : 'Темная тема'" @click="toggleTheme">
@@ -232,7 +245,7 @@
         <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="flex-shrink-0">
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
         </svg>
-        <span class="sidebar-label" :class="sidebarOpen ? 'label-show' : 'label-hide'">
+        <span class="sidebar-label" :class="expanded ? 'label-show' : 'label-hide'">
           {{ theme === 'dark' ? 'Светлая тема' : 'Темная тема' }}
         </span>
       </button>
@@ -243,12 +256,12 @@
             <div class="w-4 h-4 rounded-full bg-brand-dim border border-brand/20 flex items-center justify-center flex-shrink-0">
               <span class="text-[8px] font-bold text-brand uppercase">{{ user?.email?.[0] }}</span>
             </div>
-            <span class="sidebar-label text-xs text-ink-muted truncate flex-1 min-w-0" :class="sidebarOpen ? 'label-show' : 'label-hide'">
+            <span class="sidebar-label text-xs text-ink-muted truncate flex-1 min-w-0" :class="expanded ? 'label-show' : 'label-hide'">
               {{ user?.email }}
             </span>
             <button
               class="sidebar-label text-xs text-ink-faint hover:text-danger transition-colors cursor-pointer flex-shrink-0"
-              :class="sidebarOpen ? 'label-show' : 'label-hide'"
+              :class="expanded ? 'label-show' : 'label-hide'"
               @click="logout"
             >
               Выйти
@@ -259,7 +272,7 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="flex-shrink-0">
             <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/>
           </svg>
-          <span class="sidebar-label" :class="sidebarOpen ? 'label-show' : 'label-hide'">Войти</span>
+          <span class="sidebar-label" :class="expanded ? 'label-show' : 'label-hide'">Войти</span>
         </NuxtLink>
       </div>
     </div>
@@ -272,14 +285,38 @@ import type { SidebarMode } from '~/composables/useSidebar'
 const { conversations, currentConversationId, newChat, loadConversations } = useChat()
 const { items: analyses, currentId: currentAnalysisId, loadList: loadAnalyses, remove: removeAnalysis } = useAnalysisHistory()
 const { user, isLoggedIn, isAdmin, logout } = useAuth()
-const { sidebarOpen, sidebarReady, lastMode, toggle, setLastMode } = useSidebar()
+const { sidebarOpen, sidebarReady, isMobile, mobileOpen, lastMode, toggle, openMobile, closeMobile, setLastMode } = useSidebar()
 const { reset: resetAnalyze } = useAnalyze()
 const { theme, toggle: toggleTheme } = useTheme()
 const router = useRouter()
 const route = useRoute()
 
+// На мобиле drawer всегда в «развёрнутой» раскладке (labels видимы);
+// на десктопе — как раньше, по sidebarOpen.
+const expanded = computed(() => isMobile.value || sidebarOpen.value)
+
+// «Свернуть» на десктопе сворачивает в icon-режим, на мобиле — закрывает drawer.
+function handleToggle() {
+  if (isMobile.value) closeMobile()
+  else toggle()
+}
+
+// Любая навигация закрывает мобильный drawer.
+watch(() => route.fullPath, () => {
+  if (isMobile.value) closeMobile()
+})
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && isMobile.value && mobileOpen.value) closeMobile()
+}
+
 onMounted(async () => {
+  window.addEventListener('keydown', onKeydown)
   await Promise.all([loadConversations(), loadAnalyses()])
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown)
 })
 
 watch(isLoggedIn, async (next) => {
@@ -403,6 +440,12 @@ async function confirmDeleteAnalysis(id: string) {
 .sidebar-item-move {
   transition: transform 200ms var(--ease-out);
 }
+
+/* ─── Мобильный drawer: backdrop + кнопка ─── */
+.backdrop-fade-enter-active { transition: opacity 200ms ease; }
+.backdrop-fade-leave-active { transition: opacity 160ms ease; }
+.backdrop-fade-enter-from,
+.backdrop-fade-leave-to { opacity: 0; }
 
 /* ─── Cross-fade при переключении табов Чат ↔ Анализ ───
    Leave-блок становится absolute с inset чтобы не толкать layout

@@ -1,6 +1,11 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 const apiTarget = process.env.API_URL ?? 'http://localhost:8080'
 export default defineNuxtConfig({
+  // SPA-режим: всё приложение живёт за авторизацией (httpOnly cookie),
+  // SSR здесь не даёт SEO-пользы, но создавал hydration mismatch
+  // (v-if="initialized" в app.vue) и мигание /auth/login при каждой полной
+  // загрузке (серверный прогон auth-middleware не видит cookie-сессию).
+  ssr: false,
   modules: ['@nuxtjs/tailwindcss', '@nuxtjs/google-fonts'],
   googleFonts: {
     families: {
@@ -36,7 +41,8 @@ export default defineNuxtConfig({
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         { name: 'description', content: 'Юридический ИИ-ассистент' },
-        { name: 'theme-color', content: '#6366f1' },
+        // Цвет тёмного канваса — индиго #6366f1 не совпадал ни с одной темой.
+        { name: 'theme-color', content: '#22252E' },
       ],
       link: [
         { rel: 'icon', type: 'image/svg+xml', href: '/favicon-black.svg' },

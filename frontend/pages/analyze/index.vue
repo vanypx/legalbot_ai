@@ -6,7 +6,7 @@
       <div class="progress-bar h-full bg-brand" />
     </div>
 
-    <div class="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-6 py-6">
+    <div class="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4 py-4 sm:px-6 sm:py-6">
       <div class="max-w-[1280px] mx-auto flex flex-col gap-5">
 
         <!-- ─── Header strip ─────────────────────────────────────── -->
@@ -29,9 +29,11 @@
           </div>
 
           <div class="flex items-center gap-2 flex-shrink-0">
+            <!-- На мобиле — иконка-кнопка (текст скрыт), функция доступна везде -->
             <button
               v-if="result"
-              class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rim text-sm text-ink-muted hover:text-ink hover:bg-dimmed transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-rim text-sm text-ink-muted hover:text-ink hover:bg-dimmed transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              :aria-label="exporting ? 'Подготовка PDF' : 'Экспорт PDF'"
               @click="exportPdf"
               :disabled="exporting || !(savedId || currentAnalysisId)"
             >
@@ -40,7 +42,7 @@
                 <polyline points="7 10 12 15 17 10"/>
                 <line x1="12" y1="15" x2="12" y2="3"/>
               </svg>
-              {{ exporting ? 'Подготовка...' : 'Экспорт PDF' }}
+              <span class="hidden sm:inline">{{ exporting ? 'Подготовка...' : 'Экспорт PDF' }}</span>
             </button>
             <button
               v-if="result"
@@ -93,16 +95,21 @@
             </div>
 
             <div
-              class="dropzone flex flex-col items-center gap-2 py-5 px-6 border-2 border-dashed rounded-lg cursor-pointer transition-all text-sm"
+              class="dropzone flex flex-col items-center gap-2 py-5 px-6 border-2 border-dashed rounded-lg cursor-pointer transition-colors text-sm focus-visible:outline-2 focus-visible:outline-brand"
               :class="dragging
                 ? 'border-brand bg-brand-dim text-ink-muted'
                 : uploadFile
                   ? 'border-ok bg-ok/5 text-ink'
                   : 'border-rim text-ink-faint hover:border-brand hover:bg-brand-dim hover:text-ink-muted'"
+              role="button"
+              tabindex="0"
+              aria-label="Загрузить файл: PDF, DOCX или TXT до 10 МБ"
               @dragover.prevent="dragging = true"
               @dragleave.prevent="dragging = false"
               @drop.prevent="onDrop"
               @click="fileInput?.click()"
+              @keydown.enter.prevent="fileInput?.click()"
+              @keydown.space.prevent="fileInput?.click()"
             >
               <input ref="fileInput" type="file" accept=".pdf,.docx,.txt" class="hidden" @change="onFileChange" />
               <template v-if="uploadFile">
@@ -148,13 +155,14 @@
                 </span>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
                      stroke-linecap="round" stroke-linejoin="round"
-                     class="flex-none text-ink-faint group-hover:text-brand transition-all duration-300" :class="docsOpen ? 'rotate-180' : ''">
+                     class="flex-none text-ink-faint group-hover:text-brand transition-[transform,color] duration-300" :class="docsOpen ? 'rotate-180' : ''">
                   <polyline points="6 9 12 15 18 9"/>
                 </svg>
               </button>
 
               <Transition name="picker-expand">
                 <div v-if="docsOpen" class="picker-expand-wrap">
+                  <div class="picker-expand-inner">
                   <div class="px-2.5 pb-2.5 border-t border-rim">
                     <div class="flex items-center justify-between px-1.5 py-2">
                       <p class="text-[11px] text-ink-faint">Ничего не выбрано — анализ по всем документам.</p>
@@ -174,7 +182,7 @@
                       >
                         <input type="checkbox" class="sr-only" :checked="selectedDocIds.has(doc.id)" @change="toggleDoc(doc.id)" />
                         <span
-                          class="flex-none w-[18px] h-[18px] rounded-md border-2 flex items-center justify-center transition-all duration-150"
+                          class="flex-none w-[18px] h-[18px] rounded-md border-2 flex items-center justify-center transition-[transform,border-color,background-color] duration-150"
                           :class="selectedDocIds.has(doc.id) ? 'bg-brand border-brand scale-105' : 'border-rim group-hover/item:border-ink-faint'"
                         >
                           <svg v-show="selectedDocIds.has(doc.id)" class="npa-check-mark" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
@@ -186,12 +194,14 @@
                       </label>
                     </div>
                   </div>
+                  </div>
                 </div>
               </Transition>
             </div>
 
+            <!-- На мобиле — во всю ширину (удобнее попадать пальцем) -->
             <button
-              class="self-end px-5 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer"
+              class="self-stretch sm:self-end px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors cursor-pointer"
               :class="canSubmit ? 'bg-brand text-white hover:bg-brand-lit' : 'bg-raised text-ink-faint cursor-not-allowed'"
               :disabled="!canSubmit"
               @click="runAnalysis"
@@ -406,10 +416,11 @@
                         </svg>
                       </button>
                       <Transition name="source-expand">
-                        <div
-                          v-if="expandedSources.has(group.key)"
-                          class="ml-[26px] mt-1 mb-2 pl-3 border-l-2 border-rim text-[12px] leading-[1.55] text-ink-muted whitespace-pre-line"
-                        >{{ groupText(group.chunks) }}</div>
+                        <div v-if="expandedSources.has(group.key)" class="source-expand-panel">
+                          <div class="source-expand-inner">
+                            <div class="ml-[26px] mt-1 mb-2 pl-3 border-l-2 border-rim text-[12px] leading-[1.55] text-ink-muted whitespace-pre-line">{{ groupText(group.chunks) }}</div>
+                          </div>
+                        </div>
                       </Transition>
                     </div>
                   </div>
@@ -1007,42 +1018,47 @@ function splitBySentences(text: string, target = 280): string[] {
 }
 .material-content :deep(p:last-child) { margin-bottom: 0; }
 
-/* ─── Source expand animation ─────────────────────────────────── */
-.source-expand-enter-active {
-  transition: opacity 200ms ease, max-height 240ms var(--ease-out, cubic-bezier(0.2,0.7,0.2,1)),
-              margin-top 200ms ease, margin-bottom 200ms ease, padding-top 200ms ease, padding-bottom 200ms ease;
+/* ─── Source expand animation ───
+   grid-template-rows 0fr↔1fr вместо max-height: раскрытие ровно по высоте
+   контента, без «рывка» в конце (max-height до 600px тратил большую часть
+   тайминга на пустую высоту). Тот же паттерн, что у fb-panel в RiskCard. */
+.source-expand-panel {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.source-expand-inner {
   overflow: hidden;
-  max-height: 600px;
+  min-height: 0;
+}
+.source-expand-enter-active {
+  transition: grid-template-rows 240ms var(--ease-out), opacity 200ms ease;
 }
 .source-expand-leave-active {
-  transition: opacity 140ms ease, max-height 200ms var(--ease-out, cubic-bezier(0.2,0.7,0.2,1)),
-              margin-top 160ms ease, margin-bottom 160ms ease, padding-top 160ms ease, padding-bottom 160ms ease;
-  overflow: hidden;
-  max-height: 600px;
+  transition: grid-template-rows 200ms var(--ease-out), opacity 140ms ease;
 }
 .source-expand-enter-from,
 .source-expand-leave-to {
+  grid-template-rows: 0fr;
   opacity: 0;
-  max-height: 0;
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
-  padding-top: 0;
-  padding-bottom: 0;
 }
 
-/* ─── NPA picker: разворот списка + каскад элементов ─── */
-.picker-expand-enter-active {
-  transition: max-height 340ms var(--ease-out, cubic-bezier(0.2,0.7,0.2,1)), opacity 240ms ease;
+/* ─── NPA picker: разворот списка + каскад элементов (grid-rows) ─── */
+.picker-expand-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.picker-expand-inner {
   overflow: hidden;
-  max-height: 440px;
+  min-height: 0;
+}
+.picker-expand-enter-active {
+  transition: grid-template-rows 300ms var(--ease-out), opacity 240ms ease;
 }
 .picker-expand-leave-active {
-  transition: max-height 240ms var(--ease-out, cubic-bezier(0.2,0.7,0.2,1)), opacity 160ms ease;
-  overflow: hidden;
-  max-height: 440px;
+  transition: grid-template-rows 220ms var(--ease-out), opacity 160ms ease;
 }
 .picker-expand-enter-from,
-.picker-expand-leave-to { max-height: 0; opacity: 0; }
+.picker-expand-leave-to { grid-template-rows: 0fr; opacity: 0; }
 
 /* Каждый элемент «выезжает» с нарастающей задержкой — список красиво разворачивается. */
 .npa-item {
