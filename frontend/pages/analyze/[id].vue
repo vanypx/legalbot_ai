@@ -1,7 +1,7 @@
 <template>
   <div class="h-full flex flex-col bg-canvas overflow-hidden">
 
-    <div class="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-6 py-6">
+    <div class="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4 py-4 sm:px-6 sm:py-6">
       <div class="max-w-[1280px] mx-auto flex flex-col gap-5">
 
         <!-- ─── Header strip ─────────────────────────────────────── -->
@@ -24,9 +24,11 @@
           </div>
 
           <div class="flex items-center gap-2 flex-shrink-0">
+            <!-- На мобиле — иконка-кнопка (текст скрыт), функция доступна везде -->
             <button
               v-if="result"
-              class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rim text-sm text-ink-muted hover:text-ink hover:bg-dimmed transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-rim text-sm text-ink-muted hover:text-ink hover:bg-dimmed transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              :aria-label="exporting ? 'Подготовка PDF' : 'Экспорт PDF'"
               @click="exportPdf"
               :disabled="exporting || !(savedId || currentAnalysisId)"
             >
@@ -35,7 +37,7 @@
                 <polyline points="7 10 12 15 17 10"/>
                 <line x1="12" y1="15" x2="12" y2="3"/>
               </svg>
-              {{ exporting ? 'Подготовка...' : 'Экспорт PDF' }}
+              <span class="hidden sm:inline">{{ exporting ? 'Подготовка...' : 'Экспорт PDF' }}</span>
             </button>
             <NuxtLink
               to="/analyze"
@@ -242,10 +244,11 @@
                         </svg>
                       </button>
                       <Transition name="source-expand">
-                        <div
-                          v-if="expandedSources.has(group.key)"
-                          class="ml-[26px] mt-1 mb-2 pl-3 border-l-2 border-rim text-[12px] leading-[1.55] text-ink-muted whitespace-pre-line"
-                        >{{ groupText(group.chunks) }}</div>
+                        <div v-if="expandedSources.has(group.key)" class="source-expand-panel">
+                          <div class="source-expand-inner">
+                            <div class="ml-[26px] mt-1 mb-2 pl-3 border-l-2 border-rim text-[12px] leading-[1.55] text-ink-muted whitespace-pre-line">{{ groupText(group.chunks) }}</div>
+                          </div>
+                        </div>
                       </Transition>
                     </div>
                   </div>
@@ -700,19 +703,26 @@ function splitBySentences(text: string, target = 280): string[] {
 .material-content :deep(p) { margin: 0 0 16px 0; line-height: 1.7; }
 .material-content :deep(p:last-child) { margin-bottom: 0; }
 
-/* ─── Source expand animation ─────────────────────────────────── */
-.source-expand-enter-active {
-  transition: opacity 200ms ease, max-height 240ms var(--ease-out, cubic-bezier(0.2,0.7,0.2,1)),
-              margin-top 200ms ease, margin-bottom 200ms ease;
+/* ─── Source expand animation ───
+   grid-template-rows 0fr↔1fr вместо max-height — раскрытие точно по высоте
+   контента, без «рывка» в конце. Тот же паттерн, что в analyze/index.vue. */
+.source-expand-panel {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.source-expand-inner {
   overflow: hidden;
-  max-height: 600px;
+  min-height: 0;
+}
+.source-expand-enter-active {
+  transition: grid-template-rows 240ms var(--ease-out), opacity 200ms ease;
 }
 .source-expand-leave-active {
-  transition: opacity 140ms ease, max-height 200ms var(--ease-out, cubic-bezier(0.2,0.7,0.2,1)),
-              margin-top 160ms ease, margin-bottom 160ms ease;
-  overflow: hidden;
-  max-height: 600px;
+  transition: grid-template-rows 200ms var(--ease-out), opacity 140ms ease;
 }
 .source-expand-enter-from,
-.source-expand-leave-to { opacity: 0; max-height: 0; margin-top: 0 !important; margin-bottom: 0 !important; }
+.source-expand-leave-to {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
 </style>

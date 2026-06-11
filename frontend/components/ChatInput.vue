@@ -11,8 +11,9 @@
         @input="autoResize"
       />
       <button
-        class="flex items-center justify-center w-9 h-9 rounded-xl bg-brand text-white flex-shrink-0 cursor-pointer transition-all hover:bg-brand-lit disabled:opacity-40 disabled:cursor-not-allowed"
+        class="flex items-center justify-center w-9 h-9 rounded-xl bg-brand text-white flex-shrink-0 cursor-pointer transition-[background-color,opacity] duration-fast hover:bg-brand-lit disabled:opacity-40 disabled:cursor-not-allowed"
         :disabled="!text.trim() || sending"
+        aria-label="Отправить сообщение"
         @click="handleSend"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -28,8 +29,15 @@
 
 <script setup lang="ts">
 const { send, sending } = useChat()
+const { isMobile } = useSidebar()
 const text = ref('')
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
+
+// Автофокус только на десктопе — на мобиле он раскрывает клавиатуру
+// и прячет welcome-экран.
+onMounted(() => {
+  if (!isMobile.value) textareaRef.value?.focus()
+})
 
 function handleSend() {
   if (!text.value.trim() || sending.value) return

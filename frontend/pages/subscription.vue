@@ -1,5 +1,5 @@
 <template>
-  <div class="h-full overflow-y-auto bg-canvas px-6 py-12">
+  <div class="h-full overflow-y-auto bg-canvas px-4 py-8 sm:px-6 sm:py-12">
     <div class="max-w-[680px] mx-auto text-center">
       <h1 class="text-3xl font-bold text-ink mb-2">Обновление тарифа</h1>
       <p class="text-[16px] text-ink-muted mb-10">
@@ -105,7 +105,7 @@ const cancelingChange = ref(false)
 
 // Маркетинговые описания — локально (в БД фичи-заглушки на английском).
 const planLabels: Record<string, string> = {
-  pro: 'Профессиональный',
+  pro: 'Для специалистов',
   enterprise: 'Для команд',
 }
 const planTitles: Record<string, string> = {

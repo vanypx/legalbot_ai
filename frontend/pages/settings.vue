@@ -1,5 +1,5 @@
 <template>
-  <div class="h-full overflow-y-auto bg-canvas px-6 py-8">
+  <div class="h-full overflow-y-auto bg-canvas px-4 py-6 sm:px-6 sm:py-8">
     <div class="max-w-[620px] mx-auto">
       <h1 class="text-2xl font-bold text-ink mb-8 font-display tracking-tight">Настройки</h1>
 
@@ -8,7 +8,7 @@
         <h2 class="text-xs font-semibold uppercase tracking-wider text-ink-faint pb-2 mb-4 border-b border-rim">
           Внешний вид
         </h2>
-        <div class="flex items-center justify-between gap-4 py-3">
+        <div class="flex items-center justify-between gap-x-4 gap-y-2 py-3 flex-wrap">
           <div>
             <p class="text-[15px] font-medium text-ink">Тема</p>
             <p class="text-sm text-ink-muted">Переключение между темной и светлой темой</p>
@@ -41,30 +41,33 @@
           </div>
         </div>
 
-        <!-- Palette picker -->
-        <div class="flex flex-col gap-3 py-3">
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <p class="text-[15px] font-medium text-ink">Цветовая палитра</p>
-              <p class="text-sm text-ink-muted">Акцентный цвет интерфейса. Сохраняется в профиле.</p>
-            </div>
+        <!-- Palette picker — компактная строка круглых свотчей,
+             в одном ритме со строкой «Тема» (label слева, контрол справа). -->
+        <div class="flex items-center justify-between gap-4 py-3">
+          <div class="min-w-0">
+            <p class="text-[15px] font-medium text-ink">Акцентный цвет</p>
+            <p class="text-sm text-ink-muted truncate">{{ activePaletteLabel }}</p>
           </div>
-          <div class="grid grid-cols-5 gap-2 sm:gap-3">
+          <div class="flex items-center gap-2 flex-shrink-0" role="radiogroup" aria-label="Акцентный цвет">
             <button
               v-for="p in palettes" :key="p.id"
-              class="palette-swatch group flex flex-col items-center gap-1.5 p-2 rounded-lg border transition-all cursor-pointer"
-              :class="palette === p.id
-                ? 'border-brand bg-brand-dim'
-                : 'border-rim hover:border-rim-strong bg-panel'"
+              class="palette-dot relative w-7 h-7 rounded-full cursor-pointer"
+              :class="palette === p.id ? 'palette-dot-active' : ''"
+              :style="{ background: p.preview }"
+              :title="p.label"
+              role="radio"
+              :aria-checked="palette === p.id"
+              :aria-label="p.label"
               @click="onSelectPalette(p.id)"
             >
-              <span
-                class="block w-full aspect-square rounded-md ring-1 ring-inset ring-black/10"
-                :style="{ background: p.preview }"
-              />
-              <span class="text-[11px] font-medium" :class="palette === p.id ? 'text-ink' : 'text-ink-muted'">
-                {{ p.label }}
-              </span>
+              <svg
+                v-if="palette === p.id"
+                class="palette-dot-check absolute inset-0 m-auto"
+                width="13" height="13" viewBox="0 0 24 24" fill="none"
+                stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"
+              >
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
             </button>
           </div>
         </div>
@@ -97,7 +100,7 @@
             </div>
             <div class="h-1.5 bg-rim rounded-full overflow-hidden">
               <div
-                class="h-full rounded-full transition-all duration-300"
+                class="h-full rounded-full transition-[width] duration-300"
                 :class="usagePercent >= 90 ? 'bg-danger' : usagePercent >= 70 ? 'bg-warning' : 'bg-brand'"
                 :style="{ width: usagePercent + '%' }"
               />
@@ -250,7 +253,7 @@
                 </div>
                 <div v-if="newPassword" class="mt-2 flex items-center gap-2">
                   <div class="flex-1 h-1 rounded-full bg-rim overflow-hidden">
-                    <div class="h-full rounded-full transition-all duration-300" :class="strengthBarClass" :style="{ width: strengthPercent + '%' }" />
+                    <div class="h-full rounded-full transition-[width] duration-300" :class="strengthBarClass" :style="{ width: strengthPercent + '%' }" />
                   </div>
                   <span class="text-xs whitespace-nowrap" :class="strengthTextClass">{{ strengthLabel }}</span>
                 </div>
@@ -398,6 +401,10 @@ async function onSelectPalette(id: string) {
   await setPalette(id as any)
 }
 
+const activePaletteLabel = computed(() =>
+  palettes.find(p => p.id === palette.value)?.label ?? 'Акцентный цвет интерфейса',
+)
+
 const showPasswordForm = ref(false)
 const currentPassword = ref('')
 const newPassword = ref('')
@@ -496,7 +503,30 @@ async function handleLogout() {
 }
 .eye-btn:hover { color: var(--text-primary); }
 
-.palette-swatch:focus-visible {
+/* ─── Круглые свотчи акцентного цвета ─── */
+.palette-dot {
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+  transition: transform 140ms var(--ease-spring), box-shadow 140ms ease;
+}
+.palette-dot:hover { transform: scale(1.12); }
+.palette-dot-active {
+  /* Кольцо цветом самого свотча с зазором под фон страницы */
+  box-shadow:
+    0 0 0 2px var(--bg-canvas),
+    0 0 0 4px currentColor,
+    inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+  color: var(--accent);
+}
+.palette-dot-check {
+  animation: palette-check-pop 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+@keyframes palette-check-pop {
+  0%   { transform: scale(0.3); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.palette-dot:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

@@ -6,7 +6,7 @@
       <!-- Brand -->
       <div class="text-center">
         <div class="inline-flex items-center justify-center mb-5">
-          <img src="/favicon.svg" width="80" height="80" alt="LegalBot" class="rounded-2xl" />
+          <img src="/favicon-black.svg" width="80" height="80" alt="LegalBot" class="rounded-2xl ring-1 ring-rim" />
         </div>
         <h1 class="text-2xl font-bold text-ink">Вход в LegalBot</h1>
         <p class="text-base text-ink-muted mt-1.5">Введите данные для входа в аккаунт</p>

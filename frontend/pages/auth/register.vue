@@ -6,7 +6,7 @@
       <!-- Brand -->
       <div class="text-center">
         <div class="inline-flex items-center justify-center mb-5">
-          <img src="/favicon.svg" width="80" height="80" alt="LegalBot" class="rounded-2xl" />
+          <img src="/favicon-black.svg" width="80" height="80" alt="LegalBot" class="rounded-2xl ring-1 ring-rim" />
         </div>
         <h1 class="text-2xl font-bold text-ink">Регистрация</h1>
         <p class="text-base text-ink-muted mt-1.5">Создайте аккаунт для сохранения истории</p>
@@ -51,7 +51,7 @@
           </div>
           <div v-if="password" class="mt-1 flex items-center gap-2">
             <div class="flex-1 h-1 rounded-full bg-rim overflow-hidden">
-              <div class="h-full rounded-full transition-all duration-300" :class="strengthBarClass" :style="{ width: strengthPercent + '%' }" />
+              <div class="h-full rounded-full transition-[width] duration-300" :class="strengthBarClass" :style="{ width: strengthPercent + '%' }" />
             </div>
             <span class="text-xs whitespace-nowrap" :class="strengthTextClass">{{ strengthLabel }}</span>
           </div>

@@ -4,6 +4,29 @@
   <div v-if="initialized" class="app-shell">
     <AppSidebar v-if="showSidebar" />
     <main class="main-area">
+      <!-- Мобильный top-bar: точка входа в drawer-меню (md:hidden).
+           Floating-кнопка не подходит — перекрывала бы заголовки страниц. -->
+      <header
+        v-if="showSidebar"
+        class="md:hidden flex items-center gap-2.5 px-3 h-12 border-b border-rim bg-canvas flex-shrink-0"
+      >
+        <!-- Та же «панельная» иконка, что у кнопок сворачивания в сайдбаре -->
+        <button
+          class="flex items-center justify-center w-9 h-9 -ml-1 rounded-lg text-ink-muted hover:text-ink hover:bg-dimmed transition-colors cursor-pointer"
+          aria-label="Открыть меню"
+          @click="openMobile"
+        >
+          <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="1.5" y="1.5" width="13" height="13" rx="2"/>
+            <line x1="10.5" y1="1.5" x2="10.5" y2="14.5"/>
+            <line x1="4" y1="5.5" x2="8.5" y2="5.5"/>
+            <line x1="4" y1="8" x2="8.5" y2="8"/>
+            <line x1="4" y1="10.5" x2="8.5" y2="10.5"/>
+          </svg>
+        </button>
+        <span class="text-[15px] font-semibold text-ink">LegalBot</span>
+        <img src="/favicon-black.svg" width="20" height="20" alt="" class="rounded ring-1 ring-rim" />
+      </header>
       <NuxtPage />
     </main>
     <ToastContainer />
@@ -15,7 +38,7 @@ const route = useRoute()
 const router = useRouter()
 const { init } = useTheme()
 const { init: initPalette } = usePalette()
-const { init: initSidebar } = useSidebar()
+const { init: initSidebar, openMobile } = useSidebar()
 const { user, initialized, buildLoginRedirect } = useAuth()
 
 useHead({
@@ -214,6 +237,18 @@ html.no-transition * {
 
 /* ─── Global Reset ─── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* ─── Keyboard focus ───
+   Видимый фокус только при навигации с клавиатуры (focus-visible),
+   мышь/тач не получают обводку. Инпуты не трогаем — у них свой border-focus. */
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible,
+[role="radio"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 html, body, #__nuxt { height: 100%; }
 body {
   font-family: var(--font-sans);
