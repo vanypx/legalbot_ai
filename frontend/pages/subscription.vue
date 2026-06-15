@@ -157,8 +157,15 @@ async function buy(plan: PlanInfo) {
       return
     }
     throw new Error('empty checkout response')
-  } catch {
-    useToast().show('Не удалось создать платёж. Попробуйте позже.', 'error', 6000)
+  } catch (e: any) {
+    // 503 — реальный платёжный провайдер ещё не настроен на сервере.
+    const status = e?.status ?? e?.statusCode
+    useToast().show(
+      status === 503
+        ? 'Оплата временно недоступна. Попробуйте позже.'
+        : 'Не удалось создать платёж. Попробуйте позже.',
+      'error', 6000,
+    )
     paying.value = null
   }
 }

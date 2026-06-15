@@ -117,6 +117,10 @@ func (h *BillingHandler) handleCheckout(w http.ResponseWriter, r *http.Request) 
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		if errors.Is(err, usecase.ErrPaymentUnavailable) {
+			http.Error(w, "payment temporarily unavailable", http.StatusServiceUnavailable)
+			return
+		}
 		http.Error(w, "checkout failed", http.StatusBadGateway)
 		return
 	}

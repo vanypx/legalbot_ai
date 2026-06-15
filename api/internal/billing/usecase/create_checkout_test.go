@@ -33,7 +33,7 @@ func checkoutFixture() *checkoutFix {
 			ConfirmationURL: "https://pay.example/form",
 		},
 	}
-	uc := NewCreateCheckoutUseCase(planRepo, invoiceRepo, &mockCustomerRepo{email: "u@example.com"}, subRepo, provider, "https://app.example")
+	uc := NewCreateCheckoutUseCase(planRepo, invoiceRepo, &mockCustomerRepo{email: "u@example.com"}, subRepo, provider, "https://app.example", false)
 	return &checkoutFix{uc: uc, invoiceRepo: invoiceRepo, subRepo: subRepo, provider: provider, pro: pro, ent: ent}
 }
 
@@ -157,6 +157,40 @@ func TestCreateCheckoutExpiredSubBuysImmediately(t *testing.T) {
 	}
 	if resp.Scheduled {
 		t.Error("expired subscription must not schedule, must pay now")
+	}
+}
+
+// Stub-провайдер на проде «подтверждает» любой платёж — оформление должно быть
+// заблокировано, чтобы Pro не выдавался бесплатно.
+func TestCreateCheckoutStubBlockedInProduction(t *testing.T) {
+	pro := &domain.Plan{ID: uuid.New(), Slug: "pro", Name: "Pro", Price: 199000}
+	planRepo := &mockPlanRepo{plans: map[string]*domain.Plan{"pro": pro}}
+	provider := &mockProvider{name: "stub"}
+	uc := NewCreateCheckoutUseCase(planRepo, newMockInvoiceRepo(), &mockCustomerRepo{email: "u@example.com"},
+		newMockSubscriptionRepo(), provider, "https://app.example", true /* isProduction */)
+
+	_, err := uc.Execute(context.Background(), CreateCheckoutRequest{UserID: uuid.New(), PlanSlug: "pro"})
+	if !errors.Is(err, ErrPaymentUnavailable) {
+		t.Fatalf("err = %v, want ErrPaymentUnavailable", err)
+	}
+	if len(provider.created) != 0 {
+		t.Error("blocked checkout must not create a payment")
+	}
+}
+
+// В dev stub работает как раньше — guard не срабатывает.
+func TestCreateCheckoutStubAllowedInDev(t *testing.T) {
+	pro := &domain.Plan{ID: uuid.New(), Slug: "pro", Name: "Pro", Price: 199000}
+	planRepo := &mockPlanRepo{plans: map[string]*domain.Plan{"pro": pro}}
+	provider := &mockProvider{
+		name:       "stub",
+		createResp: &domain.ProviderPayment{ID: "stub-1", Status: domain.PaymentStatusPending, ConfirmationURL: "/payment/result?invoice_id=x"},
+	}
+	uc := NewCreateCheckoutUseCase(planRepo, newMockInvoiceRepo(), &mockCustomerRepo{email: "u@example.com"},
+		newMockSubscriptionRepo(), provider, "https://app.example", false /* dev */)
+
+	if _, err := uc.Execute(context.Background(), CreateCheckoutRequest{UserID: uuid.New(), PlanSlug: "pro"}); err != nil {
+		t.Fatalf("stub in dev must work: %v", err)
 	}
 }
 

@@ -28,6 +28,9 @@ type CreateCheckoutUseCase struct {
 	subscriptionRepo domain.SubscriptionRepository
 	paymentProvider  domain.PaymentProvider
 	appBaseURL       string
+	// isProduction блокирует оформление через stub-провайдер на проде:
+	// stub считает любой платёж успешным, иначе любой бесплатно получил бы Pro.
+	isProduction bool
 }
 
 func NewCreateCheckoutUseCase(
@@ -37,6 +40,7 @@ func NewCreateCheckoutUseCase(
 	subscriptionRepo domain.SubscriptionRepository,
 	paymentProvider domain.PaymentProvider,
 	appBaseURL string,
+	isProduction bool,
 ) *CreateCheckoutUseCase {
 	return &CreateCheckoutUseCase{
 		planRepo:         planRepo,
@@ -45,6 +49,7 @@ func NewCreateCheckoutUseCase(
 		subscriptionRepo: subscriptionRepo,
 		paymentProvider:  paymentProvider,
 		appBaseURL:       appBaseURL,
+		isProduction:     isProduction,
 	}
 }
 
@@ -63,6 +68,11 @@ type CreateCheckoutResponse struct {
 
 var ErrFreePlan = errors.New("plan is free, nothing to pay")
 
+// ErrPaymentUnavailable — реальный платёжный провайдер не настроен на проде
+// (работает только stub). Оформление подписки блокируется, чтобы не выдавать
+// платный тариф без оплаты.
+var ErrPaymentUnavailable = errors.New("payment provider is not configured")
+
 // notificationURL: Т-Касса требует доступный извне URL — локальный http://
 // не отправляем (активация пройдёт поллингом/reconcile-воркером).
 func notificationURL(appBaseURL string) string {
@@ -73,6 +83,13 @@ func notificationURL(appBaseURL string) string {
 }
 
 func (uc *CreateCheckoutUseCase) Execute(ctx context.Context, req CreateCheckoutRequest) (*CreateCheckoutResponse, error) {
+	// На проде stub-провайдер «подтверждает» любой платёж → подписка
+	// активировалась бы без оплаты. Блокируем оформление до настройки Т-Кассы.
+	if uc.isProduction && uc.paymentProvider.Name() == "stub" {
+		logger.FromCtx(ctx).Error("checkout_blocked_stub_in_production", "user_id", req.UserID.String())
+		return nil, ErrPaymentUnavailable
+	}
+
 	plan, err := uc.planRepo.FindBySlug(ctx, req.PlanSlug)
 	if err != nil {
 		return nil, fmt.Errorf("plan not found: %w", err)
