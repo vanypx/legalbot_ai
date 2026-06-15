@@ -119,17 +119,10 @@ func TestCreateCheckoutDowngradeScheduled(t *testing.T) {
 	}
 }
 
-// Апгрейд (дороже) — обычная покупка, не scheduling.
-func TestCreateCheckoutUpgradeIsImmediate(t *testing.T) {
+// Обычная покупка платного тарифа (без активной платной подписки) — сразу оплата.
+func TestCreateCheckoutImmediate(t *testing.T) {
 	f := checkoutFixture()
-	userID := uuid.New()
-	future := time.Now().Add(15 * 24 * time.Hour)
-	f.subRepo.Create(context.Background(), &domain.Subscription{
-		ID: uuid.New(), UserID: userID, PlanID: f.pro.ID,
-		Status: "active", ExpiresAt: &future,
-	})
-
-	resp, err := f.uc.Execute(context.Background(), CreateCheckoutRequest{UserID: userID, PlanSlug: "enterprise"})
+	resp, err := f.uc.Execute(context.Background(), CreateCheckoutRequest{UserID: uuid.New(), PlanSlug: "pro"})
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -137,7 +130,19 @@ func TestCreateCheckoutUpgradeIsImmediate(t *testing.T) {
 		t.Errorf("resp = %+v, want immediate checkout", resp)
 	}
 	if len(f.provider.created) != 1 {
-		t.Error("upgrade must create a payment")
+		t.Error("purchase must create a payment")
+	}
+}
+
+// Тариф в разработке (enterprise) нельзя оформить даже прямым вызовом API.
+func TestCreateCheckoutComingSoonRejected(t *testing.T) {
+	f := checkoutFixture()
+	_, err := f.uc.Execute(context.Background(), CreateCheckoutRequest{UserID: uuid.New(), PlanSlug: "enterprise"})
+	if !errors.Is(err, ErrPlanUnavailable) {
+		t.Fatalf("err = %v, want ErrPlanUnavailable", err)
+	}
+	if len(f.provider.created) != 0 {
+		t.Error("coming-soon plan must not create a payment")
 	}
 }
 

@@ -73,6 +73,14 @@ var ErrFreePlan = errors.New("plan is free, nothing to pay")
 // платный тариф без оплаты.
 var ErrPaymentUnavailable = errors.New("payment provider is not configured")
 
+// ErrPlanUnavailable — тариф ещё в разработке, оформить нельзя. Защита от
+// прямого API-запроса в обход неактивной кнопки на фронте.
+var ErrPlanUnavailable = errors.New("plan is not available for purchase")
+
+// unavailablePlanSlugs — тарифы в разработке (синхронно с фронтом:
+// comingSoonSlugs в subscription.vue). Убери slug отсюда при запуске тарифа.
+var unavailablePlanSlugs = map[string]bool{"enterprise": true}
+
 // notificationURL: Т-Касса требует доступный извне URL — локальный http://
 // не отправляем (активация пройдёт поллингом/reconcile-воркером).
 func notificationURL(appBaseURL string) string {
@@ -93,6 +101,9 @@ func (uc *CreateCheckoutUseCase) Execute(ctx context.Context, req CreateCheckout
 	plan, err := uc.planRepo.FindBySlug(ctx, req.PlanSlug)
 	if err != nil {
 		return nil, fmt.Errorf("plan not found: %w", err)
+	}
+	if unavailablePlanSlugs[plan.Slug] {
+		return nil, ErrPlanUnavailable
 	}
 	if plan.Price == 0 {
 		return nil, ErrFreePlan

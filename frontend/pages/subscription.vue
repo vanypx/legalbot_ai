@@ -66,7 +66,17 @@
             Действует до {{ formatDate(billing.expires_at) }}
           </p>
 
+          <!-- Тариф в разработке — неактивная кнопка, оформить нельзя -->
           <button
+            v-if="isComingSoon(plan)"
+            disabled
+            class="w-full py-2.5 rounded-lg text-sm font-semibold border border-rim bg-raised text-ink-faint cursor-not-allowed"
+            title="Тариф скоро будет доступен"
+          >
+            По запросу
+          </button>
+          <button
+            v-else
             :disabled="paying !== null"
             class="w-full py-2.5 rounded-lg text-sm font-semibold transition-opacity disabled:opacity-60 disabled:cursor-wait"
             :class="isDowngrade(plan)
@@ -121,6 +131,12 @@ const planOrder = ['pro', 'enterprise']
 
 function isCurrent(plan: PlanInfo): boolean {
   return billing.value?.plan_slug === plan.slug
+}
+
+// Тарифы в разработке — оформить пока нельзя, кнопка неактивна.
+const comingSoonSlugs = ['enterprise']
+function isComingSoon(plan: PlanInfo): boolean {
+  return comingSoonSlugs.includes(plan.slug)
 }
 
 // Дешевле текущего активного платного тарифа → даунгрейд (вступит в силу позже).
