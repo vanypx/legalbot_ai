@@ -151,7 +151,8 @@ async def _run_ingest_job(
     source_id: str,
     title: str,
     doc_type: str,
-    text: str,
+    content: bytes,
+    filename: str,
     year: int | None,
     meta: dict,
     repo: VectorRepository,
@@ -160,11 +161,20 @@ async def _run_ingest_job(
     job = _jobs[job_id]
     job.status = "running"
     try:
+        # Извлечение текста выполняется здесь, в фоне (а не в обработчике запроса):
+        # парсинг крупных файлов (RTF/PDF на несколько МБ) медленный и может падать.
+        # Раньше это давало 500 и блокировало HTTP-соединение; теперь любая ошибка
+        # перехватывается ниже и отдаётся как job.failed с понятным сообщением.
+        text = _extract_text(content, filename)
+        if not text.strip():
+            raise ValueError("Не удалось извлечь текст из файла (пустой результат). "
+                             "Проверьте, что файл не повреждён и не является сканом без текстового слоя.")
+
         chunker = _pick_chunker(doc_type, title)
         raw_chunks = chunker.split(text)
 
         if not raw_chunks:
-            raise ValueError("Document produced zero chunks")
+            raise ValueError("Документ не дал ни одного фрагмента для индексации")
 
         structure = _finalize_chunks(raw_chunks, title)
         meta = {**(meta or {}), "structure": structure}
@@ -240,19 +250,24 @@ async def ingest_upload(
     embedder: BaseEmbedder = Depends(get_embedder),
 ) -> IngestJobResponse:
     content = await file.read()
-    text = _extract_text(content, file.filename or "upload.txt")
+    filename = file.filename or "upload.txt"
 
     job_id = str(uuid.uuid4())
     _jobs[job_id] = _Job(job_id=job_id, source_id=source_id)
 
+    # Извлечение текста + чанкинг + эмбеддинг — всё в фоне (см. _run_ingest_job).
+    # Обработчик только читает байты и сразу отдаёт job_id → запрос не блокируется
+    # и не падает 500 на тяжёлых/битых файлах.
     background_tasks.add_task(
         _run_ingest_job,
-        job_id, source_id, title, doc_type, text, year, {}, repo, embedder,
+        job_id, source_id, title, doc_type, content, filename, year, {}, repo, embedder,
     )
 
     logger.info(
+        # ВАЖНО: ключ НЕ "filename" — это зарезервированное поле LogRecord, и
+        # logging бросает KeyError "Attempt to overwrite 'filename'". Используем file_name.
         "ingest_started",
-        extra={"job_id": job_id, "source_id": source_id, "filename": file.filename, "size": len(content)},
+        extra={"job_id": job_id, "source_id": source_id, "file_name": filename, "size": len(content)},
     )
     return _job_to_response(_jobs[job_id])
 

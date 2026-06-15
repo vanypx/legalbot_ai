@@ -56,8 +56,22 @@
         </div>
 
         <!-- Alerts -->
-        <div v-if="uploadError" class="px-3.5 py-2.5 rounded-lg bg-danger/10 text-danger text-sm">{{ uploadError }}</div>
-        <div v-if="uploadSuccess" class="px-3.5 py-2.5 rounded-lg bg-ok/10 text-ok text-sm">{{ uploadSuccess }}</div>
+        <Transition name="fade">
+          <div v-if="uploadError" role="alert" class="flex items-start gap-2.5 px-3.5 py-2.5 rounded-lg bg-danger/10 border border-danger/20 text-danger text-sm">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="flex-shrink-0 mt-0.5">
+              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            <span>{{ uploadError }}</span>
+          </div>
+        </Transition>
+        <Transition name="fade">
+          <div v-if="uploadSuccess" role="status" class="flex items-start gap-2.5 px-3.5 py-2.5 rounded-lg bg-ok/10 border border-ok/20 text-ok text-sm">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="flex-shrink-0 mt-0.5">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+            </svg>
+            <span>{{ uploadSuccess }}</span>
+          </div>
+        </Transition>
 
         <!-- Progress -->
         <div v-if="job && (job.status === 'pending' || job.status === 'running')" class="flex flex-col gap-1.5">
@@ -215,6 +229,26 @@ function docTypeLabel(type: string) {
   return ({ kodeks: 'Кодекс', fz: 'ФЗ', postanovlenie: 'Постановление', ukazanie: 'Указание ЦБ', other: 'Другой' } as Record<string, string>)[type] ?? type
 }
 
+// Превращает ошибку $fetch в понятное пользователю сообщение по HTTP-статусу.
+// Сетевые/прокси-ошибки (напр. nginx 413) не отдают JSON — иначе в UI попадает
+// сырое "[POST] ...: 413 Request Entity Too Large".
+function httpErrorMessage(e: any, fallback = 'Не удалось выполнить запрос'): string {
+  const status = e?.statusCode ?? e?.response?.status ?? e?.status
+  const serverMsg = e?.data?.detail || e?.data?.error
+  switch (status) {
+    case 413: return 'Файл слишком большой для загрузки. Уменьшите документ или попросите администратора увеличить лимит загрузки.'
+    case 401: return 'Сессия истекла. Войдите в систему заново.'
+    case 403: return 'Недостаточно прав для этого действия.'
+    case 408:
+    case 504: return 'Превышено время ожидания ответа. Попробуйте ещё раз.'
+    case 502:
+    case 503: return 'Сервис временно недоступен. Попробуйте позже.'
+    case 422: return serverMsg || 'Не удалось обработать документ: неверный формат или содержимое.'
+    case 500: return serverMsg || 'Внутренняя ошибка сервера. Попробуйте позже.'
+  }
+  return serverMsg || (status ? `Ошибка ${status}. Попробуйте позже.` : fallback)
+}
+
 async function upload() {
   if (!file.value || !title.value) return
   uploading.value = true; uploadError.value = null; uploadSuccess.value = null
@@ -231,7 +265,7 @@ async function upload() {
     localStorage.setItem('lb-active-job', res.job_id)
     pollTimer = setTimeout(() => pollJob(res.job_id), 1500)
   } catch (e: any) {
-    uploadError.value = e?.data?.detail || e?.message || 'Ошибка загрузки'
+    uploadError.value = httpErrorMessage(e, 'Ошибка загрузки')
     uploading.value = false
   }
 }
@@ -241,7 +275,7 @@ async function loadDocuments() {
   try {
     documents.value = await $fetch<DocInfo[]>(`${api}/rag/documents`, { credentials: 'include' })
   } catch (e: any) {
-    uploadError.value = e?.data?.detail || e?.message || 'Не удалось загрузить список документов'
+    uploadError.value = httpErrorMessage(e, 'Не удалось загрузить список документов')
   } finally { loading.value = false }
 }
 
@@ -251,7 +285,7 @@ async function deleteDoc(sourceId: string) {
     await $fetch(`${api}/rag/documents/${sourceId}`, { method: 'DELETE', credentials: 'include' })
     await loadDocuments()
   } catch (e: any) {
-    uploadError.value = e?.data?.detail || e?.message || 'Не удалось удалить документ'
+    uploadError.value = httpErrorMessage(e, 'Не удалось удалить документ')
   }
 }
 
