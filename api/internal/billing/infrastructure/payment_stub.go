@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"sync"
 
 	"github.com/google/uuid"
@@ -30,10 +31,20 @@ func (p *StubPaymentProvider) CreatePayment(ctx context.Context, params domain.C
 	p.mu.Lock()
 	p.payments[paymentID] = params.Amount
 	p.mu.Unlock()
+
+	// Stub не уводит на внешнюю платёжную форму — «редирект» ведёт обратно на
+	// result-страницу. Отдаём ОТНОСИТЕЛЬНЫЙ путь (без хоста), чтобы переход шёл
+	// на текущий origin фронта и не зависел от APP_BASE_URL: если он не задан
+	// (дефолт http://localhost:3000), абсолютный SuccessURL увёл бы прод на локалку.
+	confirmationURL := params.SuccessURL
+	if u, err := url.Parse(params.SuccessURL); err == nil && u.Path != "" {
+		confirmationURL = u.RequestURI() // path + query, без схемы и хоста
+	}
+
 	return &domain.ProviderPayment{
 		ID:              paymentID,
 		Status:          domain.PaymentStatusPending,
-		ConfirmationURL: params.SuccessURL,
+		ConfirmationURL: confirmationURL,
 		Amount:          params.Amount,
 	}, nil
 }

@@ -53,6 +53,7 @@ func main() {
 		TKassaTaxation:    cfg.TKassaTaxation,
 		TKassaSendReceipt: cfg.TKassaSendReceipt,
 		AppBaseURL:        cfg.AppBaseURL,
+		Env:               cfg.Env,
 	})
 	billingModule.Handler.RegisterRoutes(mux)
 	billingModule.WebhookHandler.RegisterRoutes(mux)

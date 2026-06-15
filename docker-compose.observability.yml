@@ -15,7 +15,7 @@ services:
     container_name: loki
     restart: unless-stopped
     ports:
-      - "3100:3100"
+      - "127.0.0.1:3100:3100"   # только localhost (Loki API без аутентификации)
     volumes:
       - ./observability/loki-config.yml:/etc/loki/config.yml:ro
       - loki-data:/loki
@@ -40,10 +40,10 @@ services:
     depends_on:
       - loki
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"   # только localhost; снаружи — через SSH-туннель
     environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
     volumes:

@@ -20,6 +20,7 @@ type Config struct {
 	TKassaTaxation    string
 	TKassaSendReceipt bool
 	AppBaseURL        string
+	Env               string // production | development
 }
 
 type Module struct {
@@ -40,6 +41,8 @@ func Wire(db *sql.DB, cfg Config) *Module {
 	customerRepo := repository.NewPostgresCustomerRepository(db)
 	activationRepo := repository.NewPostgresActivationRepository(db)
 
+	isProduction := cfg.Env == "production"
+
 	var paymentProvider domain.PaymentProvider
 	if cfg.PaymentProvider == "tkassa" && cfg.TKassaTerminalKey != "" && cfg.TKassaPassword != "" {
 		paymentProvider = infrastructure.NewTKassaProvider(
@@ -48,6 +51,11 @@ func Wire(db *sql.DB, cfg Config) *Module {
 		if cfg.PaymentProvider == "tkassa" {
 			slog.Warn("tkassa credentials missing, falling back to stub payment provider")
 		}
+		if isProduction {
+			// Stub на проде «подтверждает» любой платёж — оформление подписки
+			// будет заблокировано в CreateCheckoutUseCase до настройки Т-Кассы.
+			slog.Error("payment provider is stub in production — checkout disabled until tkassa is configured")
+		}
 		paymentProvider = infrastructure.NewStubPaymentProvider()
 	}
 
@@ -55,7 +63,7 @@ func Wire(db *sql.DB, cfg Config) *Module {
 	checkLimitsUC := usecase.NewCheckLimitsUseCase(subscriptionRepo, usageRepo, planRepo, resolver)
 	recordUsageUC := usecase.NewRecordUsageUseCase(usageRepo)
 	getUserBillingUC := usecase.NewGetUserBillingUseCase(subscriptionRepo, planRepo, usageRepo, resolver)
-	createCheckoutUC := usecase.NewCreateCheckoutUseCase(planRepo, invoiceRepo, customerRepo, subscriptionRepo, paymentProvider, cfg.AppBaseURL)
+	createCheckoutUC := usecase.NewCreateCheckoutUseCase(planRepo, invoiceRepo, customerRepo, subscriptionRepo, paymentProvider, cfg.AppBaseURL, isProduction)
 	activateUC := usecase.NewActivatePaymentUseCase(invoiceRepo, subscriptionRepo, activationRepo, paymentProvider)
 	listPaymentsUC := usecase.NewListPaymentsUseCase(invoiceRepo, planRepo)
 	listPlansUC := usecase.NewListPlansUseCase(planRepo)
