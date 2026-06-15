@@ -20,7 +20,11 @@ type Config struct {
 	TKassaPassword    string
 	TKassaTaxation    string
 	TKassaSendReceipt bool
-	AppBaseURL        string // публичный URL фронтенда — для SuccessURL/FailURL/NotificationURL
+	// TKassaDisableRecurrent временно убирает рекуррент с первичного платежа —
+	// только для прохождения тест-кейса «обычная оплата» при активации терминала.
+	// В проде = false (иначе не сохранится RebillId → сломается автопродление).
+	TKassaDisableRecurrent bool
+	AppBaseURL             string // публичный URL фронтенда — для SuccessURL/FailURL/NotificationURL
 }
 
 func Load() *Config {
@@ -34,12 +38,13 @@ func Load() *Config {
 		RAGServiceURL: getEnv("RAG_SERVICE_URL", "http://localhost:8000"),
 		IngestAPIKey:  getEnv("INGEST_API_KEY", ""),
 
-		PaymentProvider:   getEnv("PAYMENT_PROVIDER", "stub"),
-		TKassaTerminalKey: getEnv("TKASSA_TERMINAL_KEY", ""),
-		TKassaPassword:    getEnv("TKASSA_PASSWORD", ""),
-		TKassaTaxation:    getEnv("TKASSA_TAXATION", "usn_income"),
-		TKassaSendReceipt: getEnv("TKASSA_SEND_RECEIPT", "true") == "true",
-		AppBaseURL:        getEnv("APP_BASE_URL", "http://localhost:3000"),
+		PaymentProvider:        getEnv("PAYMENT_PROVIDER", "stub"),
+		TKassaTerminalKey:      getEnv("TKASSA_TERMINAL_KEY", ""),
+		TKassaPassword:         getEnv("TKASSA_PASSWORD", ""),
+		TKassaTaxation:         getEnv("TKASSA_TAXATION", "usn_income"),
+		TKassaSendReceipt:      getEnv("TKASSA_SEND_RECEIPT", "true") == "true",
+		TKassaDisableRecurrent: getEnv("TKASSA_DISABLE_RECURRENT", "false") == "true",
+		AppBaseURL:             getEnv("APP_BASE_URL", "http://localhost:3000"),
 	}
 }
 

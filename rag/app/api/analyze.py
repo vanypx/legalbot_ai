@@ -680,11 +680,16 @@ def _build_all_citations(
             meta=first.meta,
         )
 
-    # Статейные: только реально упомянутые в рисках (fallback на все при битом law_reference).
+    # Статейные: только реально упомянутые в рисках.
     article_cites: list[CitationResponse] = []
     if referenced:
         article_cites = [_make(art_groups[k]) for k in art_order if k in referenced]
-    if not article_cites:
+    # Fallback «показать все загруженные статьи» — ТОЛЬКО когда риски есть, но их
+    # law_reference не распарсился (битая ссылка): лучше показать контекст, чем ноль
+    # источников. При ОТСУТСТВИИ рисков (нарушений нет) источников быть не должно —
+    # иначе всегда показывается ст. 5 ФЗ-38 (она всегда грузится как обязательный
+    # контекст в _classify_ad), хотя её никто не нарушил.
+    if not article_cites and risks:
         article_cites = [_make(art_groups[k]) for k in art_order]
 
     # Не-статейные: только если документ реально упомянут в риске.

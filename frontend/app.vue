@@ -295,6 +295,48 @@ input, textarea { font: inherit; }
   opacity: 0;
 }
 
+/* ─── Skeleton-плейсхолдер ───────────────────────────────────────
+   Нейтральный блок с бегущим бликом — резервирует место под асинхронно
+   подгружаемые данные, чтобы контент проявлялся плавно, а не «моргал».
+   Размеры/скругление задаются utility-классами в месте применения
+   (h-*, w-*, rounded-*). */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-raised);
+  border-radius: 8px;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, var(--text-primary) 7%, transparent),
+    transparent
+  );
+  animation: skeleton-sweep 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-sweep {
+  100% { transform: translateX(100%); }
+}
+
+/* ─── Fade / fade-up для асинхронных блоков ──────────────────────
+   `fade` — для swap скелетон↔контент (mode="out-in").
+   `fade-up` — для блоков, которые появляются позже (плавный въезд снизу),
+   чтобы не было резкого скачка вёрстки. */
+.fade-enter-active { transition: opacity 240ms var(--ease-out); }
+.fade-leave-active { transition: opacity 140ms var(--ease-out); }
+.fade-enter-from,
+.fade-leave-to { opacity: 0; }
+
+.fade-up-enter-active { transition: opacity 260ms var(--ease-out), transform 260ms var(--ease-out); }
+.fade-up-leave-active { transition: opacity 140ms var(--ease-out); }
+.fade-up-enter-from { opacity: 0; transform: translateY(8px); }
+.fade-up-leave-to { opacity: 0; }
+
 /* ─── Reduced motion respect ─────────────────────────────────────
    Для пользователей с настройкой "уменьшить движение" в OS — все анимации
    и transitions сворачиваются почти до нуля. Не ломает функциональность,
