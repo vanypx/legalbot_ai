@@ -24,9 +24,27 @@
         </button>
       </div>
 
-      <div v-if="loading" class="py-16 text-ink-faint text-sm">Загрузка тарифов…</div>
+      <Transition name="fade" mode="out-in">
+      <div v-if="loading" key="skel" class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8 text-left">
+        <div
+          v-for="i in 2"
+          :key="i"
+          class="flex flex-col p-7 bg-panel border border-rim rounded-xl gap-4"
+        >
+          <div class="skeleton h-3 w-24"></div>
+          <div class="skeleton h-6 w-40"></div>
+          <div class="skeleton h-8 w-28"></div>
+          <div class="flex flex-col gap-2.5 mt-2">
+            <div class="skeleton h-3.5 w-full"></div>
+            <div class="skeleton h-3.5 w-5/6"></div>
+            <div class="skeleton h-3.5 w-4/6"></div>
+            <div class="skeleton h-3.5 w-3/6"></div>
+          </div>
+          <div class="skeleton h-10 w-full rounded-lg mt-3"></div>
+        </div>
+      </div>
 
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8 text-left">
+      <div v-else key="plans" class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8 text-left">
         <div
           v-for="plan in plans"
           :key="plan.slug"
@@ -48,8 +66,13 @@
           </p>
           <h2 class="text-xl font-bold text-ink mb-2">{{ planTitles[plan.slug] ?? plan.name }}</h2>
           <div class="mb-5">
-            <span class="text-3xl font-bold text-ink">{{ formatPrice(plan.price) }}</span>
-            <span class="text-sm text-ink-faint"> / мес</span>
+            <template v-if="isComingSoon(plan)">
+              <span class="text-2xl font-bold text-ink">По запросу</span>
+            </template>
+            <template v-else>
+              <span class="text-3xl font-bold text-ink">{{ formatPrice(plan.price) }}</span>
+              <span class="text-sm text-ink-faint"> / мес</span>
+            </template>
           </div>
 
           <ul class="flex-1 space-y-2.5 mb-6">
@@ -88,6 +111,7 @@
           </button>
         </div>
       </div>
+      </Transition>
 
       <p v-if="!loading" class="text-xs text-ink-faint max-w-[560px] mx-auto">
         Оформляя подписку, вы соглашаетесь на ежемесячные автоматические списания

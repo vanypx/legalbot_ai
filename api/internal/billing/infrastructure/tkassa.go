@@ -30,17 +30,25 @@ type TKassaProvider struct {
 	baseURL     string // default https://securepay.tinkoff.ru/v2; подменяется в тестах
 	taxation    string // usn_income и т.п. — для чека 54-ФЗ
 	sendReceipt bool
-	httpClient  *http.Client
+	// disableRecurrent временно отключает рекуррентную привязку карты на
+	// первичном Init (не шлём Recurrent=Y/CustomerKey → обычный платёж). Нужно
+	// ТОЛЬКО для прохождения тест-кейса «обычная оплата» при активации терминала
+	// Т-Кассы: её валидатор не засчитывает родительский рекуррентный платёж как
+	// простую оплату. В проде ОБЯЗАН быть false — иначе не вернётся RebillId и
+	// сломается автопродление подписки.
+	disableRecurrent bool
+	httpClient       *http.Client
 }
 
-func NewTKassaProvider(terminalKey, password, taxation string, sendReceipt bool) *TKassaProvider {
+func NewTKassaProvider(terminalKey, password, taxation string, sendReceipt, disableRecurrent bool) *TKassaProvider {
 	return &TKassaProvider{
-		terminalKey: terminalKey,
-		password:    password,
-		baseURL:     "https://securepay.tinkoff.ru/v2",
-		taxation:    taxation,
-		sendReceipt: sendReceipt,
-		httpClient:  &http.Client{Timeout: 15 * time.Second},
+		terminalKey:      terminalKey,
+		password:         password,
+		baseURL:          "https://securepay.tinkoff.ru/v2",
+		taxation:         taxation,
+		sendReceipt:      sendReceipt,
+		disableRecurrent: disableRecurrent,
+		httpClient:       &http.Client{Timeout: 15 * time.Second},
 	}
 }
 
@@ -127,6 +135,15 @@ func (p *TKassaProvider) post(ctx context.Context, method string, body map[strin
 		return nil, fmt.Errorf("marshal %s: %w", method, err)
 	}
 
+	// Логируем тело money-moving запросов (Init/Charge) целиком — нужно для
+	// разбора с поддержкой Т-Кассы (просят JSON инициации платежа) и аудита
+	// списаний. Безопасно: Token — одноразовый SHA-256 (Password из него не
+	// восстановить), сам Password в тело запроса не входит. Поллинг GetState и
+	// GetCardList не логируем — это шум.
+	if method == "Init" || method == "Charge" {
+		logger.FromCtx(ctx).Info("tkassa_request", "method", method, "body", string(raw))
+	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.baseURL+"/"+method, bytes.NewReader(raw))
 	if err != nil {
 		return nil, fmt.Errorf("build %s request: %w", method, err)
@@ -159,7 +176,9 @@ func (p *TKassaProvider) CreatePayment(ctx context.Context, params domain.Create
 		// Явно одностадийный платёж — не зависим от настройки терминала.
 		"PayType": "O",
 	}
-	if params.Recurrent {
+	// disableRecurrent (флаг терминала для прохождения тест-кейса «обычная
+	// оплата») подавляет рекуррент даже если usecase просит подписку.
+	if params.Recurrent && !p.disableRecurrent {
 		body["Recurrent"] = "Y"
 		body["CustomerKey"] = params.CustomerKey
 	}

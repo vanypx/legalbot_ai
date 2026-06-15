@@ -47,13 +47,14 @@ func main() {
 	// Billing должен инициализироваться раньше auth — auth.Wire требует
 	// PlanRepo/SubscriptionRepo для авто-подписки на Free при регистрации.
 	billingModule := billing.Wire(database.DB, billing.Config{
-		PaymentProvider:   cfg.PaymentProvider,
-		TKassaTerminalKey: cfg.TKassaTerminalKey,
-		TKassaPassword:    cfg.TKassaPassword,
-		TKassaTaxation:    cfg.TKassaTaxation,
-		TKassaSendReceipt: cfg.TKassaSendReceipt,
-		AppBaseURL:        cfg.AppBaseURL,
-		Env:               cfg.Env,
+		PaymentProvider:        cfg.PaymentProvider,
+		TKassaTerminalKey:      cfg.TKassaTerminalKey,
+		TKassaPassword:         cfg.TKassaPassword,
+		TKassaTaxation:         cfg.TKassaTaxation,
+		TKassaSendReceipt:      cfg.TKassaSendReceipt,
+		TKassaDisableRecurrent: cfg.TKassaDisableRecurrent,
+		AppBaseURL:             cfg.AppBaseURL,
+		Env:                    cfg.Env,
 	})
 	billingModule.Handler.RegisterRoutes(mux)
 	billingModule.WebhookHandler.RegisterRoutes(mux)

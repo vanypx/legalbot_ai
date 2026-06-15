@@ -127,7 +127,8 @@
               </template>
             </div>
 
-            <!-- Выбор НПА для анализа (опционально) -->
+            <!-- Выбор НПА для анализа (опционально) — плавно появляется после async-загрузки списка -->
+            <Transition name="fade-up">
             <div
               v-if="documents.length"
               class="npa-picker rounded-xl border bg-field overflow-hidden transition-colors duration-300"
@@ -198,6 +199,7 @@
                 </div>
               </Transition>
             </div>
+            </Transition>
 
             <!-- На мобиле — во всю ширину (удобнее попадать пальцем) -->
             <button

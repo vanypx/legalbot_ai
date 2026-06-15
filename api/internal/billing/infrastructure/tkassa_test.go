@@ -31,7 +31,7 @@ func TestSignToken(t *testing.T) {
 }
 
 func testProvider(baseURL string) *TKassaProvider {
-	p := NewTKassaProvider("TestTerminal", "secret", "usn_income", true)
+	p := NewTKassaProvider("TestTerminal", "secret", "usn_income", true, false)
 	if baseURL != "" {
 		p.baseURL = baseURL
 	}
@@ -201,6 +201,35 @@ func TestCreatePayment(t *testing.T) {
 	}
 	if receipt["Email"] != "u@example.com" || receipt["Taxation"] != "usn_income" {
 		t.Errorf("Receipt = %v", receipt)
+	}
+}
+
+// disableRecurrent=true должен подавить Recurrent/CustomerKey в Init даже
+// когда usecase просит подписку — это путь для тест-кейса «обычная оплата».
+func TestCreatePaymentDisableRecurrent(t *testing.T) {
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewDecoder(r.Body).Decode(&gotBody)
+		json.NewEncoder(w).Encode(map[string]any{
+			"Success": true, "Status": "NEW", "PaymentId": "700009",
+			"PaymentURL": "https://securepay.tinkoff.ru/pay/700009",
+		})
+	}))
+	defer srv.Close()
+
+	p := NewTKassaProvider("TestTerminal", "secret", "usn_income", true, true /* disableRecurrent */)
+	p.baseURL = srv.URL
+	if _, err := p.CreatePayment(context.Background(), domain.CreatePaymentParams{
+		Amount: 199000, OrderID: "inv-9", Description: "Подписка Pro",
+		Recurrent: true, CustomerKey: "user-9", CustomerEmail: "u@example.com",
+	}); err != nil {
+		t.Fatalf("CreatePayment: %v", err)
+	}
+	if _, ok := gotBody["Recurrent"]; ok {
+		t.Errorf("Recurrent должен отсутствовать при disableRecurrent=true, got %v", gotBody["Recurrent"])
+	}
+	if _, ok := gotBody["CustomerKey"]; ok {
+		t.Errorf("CustomerKey должен отсутствовать при disableRecurrent=true, got %v", gotBody["CustomerKey"])
 	}
 }
 

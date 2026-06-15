@@ -78,7 +78,8 @@
         <h2 class="text-xs font-semibold uppercase tracking-wider text-ink-faint pb-2 mb-4 border-b border-rim">
           Подписка и лимиты
         </h2>
-        <div v-if="billing" class="py-3 flex flex-col gap-3">
+        <Transition name="fade" mode="out-in">
+        <div v-if="billing" key="content" class="py-3 flex flex-col gap-3">
           <div class="flex items-center justify-between gap-4">
             <div>
               <p class="text-[15px] font-medium text-ink">Текущий тариф</p>
@@ -151,10 +152,24 @@
             </button>
           </div>
         </div>
-        <p v-else class="text-sm text-ink-muted py-3">Загрузка...</p>
+        <div v-else key="skel" class="py-3 flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-4">
+            <div class="flex flex-col gap-2">
+              <div class="skeleton h-[18px] w-32"></div>
+              <div class="skeleton h-3.5 w-24"></div>
+            </div>
+            <div class="skeleton h-9 w-32 rounded-lg flex-shrink-0"></div>
+          </div>
+          <div class="flex flex-col gap-2 pt-1">
+            <div class="skeleton h-3.5 w-full"></div>
+            <div class="skeleton h-1.5 w-full rounded-full"></div>
+          </div>
+        </div>
+        </Transition>
       </section>
 
-      <!-- Payment history -->
+      <!-- Payment history — плавное появление после async-загрузки (не «моргает») -->
+      <Transition name="fade-up">
       <section v-if="isLoggedIn && payments.length" class="mb-8">
         <h2 class="text-xs font-semibold uppercase tracking-wider text-ink-faint pb-2 mb-4 border-b border-rim">
           История платежей
@@ -184,6 +199,7 @@
           </div>
         </div>
       </section>
+      </Transition>
 
       <!-- Account -->
       <section class="mb-8">

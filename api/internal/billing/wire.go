@@ -19,8 +19,11 @@ type Config struct {
 	TKassaPassword    string
 	TKassaTaxation    string
 	TKassaSendReceipt bool
-	AppBaseURL        string
-	Env               string // production | development
+	// TKassaDisableRecurrent — временно убрать рекуррент с первого платежа
+	// (для тест-кейса активации терминала). Прод = false.
+	TKassaDisableRecurrent bool
+	AppBaseURL             string
+	Env                    string // production | development
 }
 
 type Module struct {
@@ -46,7 +49,10 @@ func Wire(db *sql.DB, cfg Config) *Module {
 	var paymentProvider domain.PaymentProvider
 	if cfg.PaymentProvider == "tkassa" && cfg.TKassaTerminalKey != "" && cfg.TKassaPassword != "" {
 		paymentProvider = infrastructure.NewTKassaProvider(
-			cfg.TKassaTerminalKey, cfg.TKassaPassword, cfg.TKassaTaxation, cfg.TKassaSendReceipt)
+			cfg.TKassaTerminalKey, cfg.TKassaPassword, cfg.TKassaTaxation, cfg.TKassaSendReceipt, cfg.TKassaDisableRecurrent)
+		if cfg.TKassaDisableRecurrent {
+			slog.Warn("TKASSA_DISABLE_RECURRENT=true — первичные платежи без рекуррента (RebillId не сохранится). Только для тест-кейса активации терминала, в проде выключи.")
+		}
 	} else {
 		if cfg.PaymentProvider == "tkassa" {
 			slog.Warn("tkassa credentials missing, falling back to stub payment provider")
