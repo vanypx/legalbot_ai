@@ -37,10 +37,16 @@ type TKassaProvider struct {
 	// простую оплату. В проде ОБЯЗАН быть false — иначе не вернётся RebillId и
 	// сломается автопродление подписки.
 	disableRecurrent bool
-	httpClient       *http.Client
+	// omitSuccessURL не передаёт SuccessURL/FailURL в Init, чтобы платёжная форма
+	// показала ДЕФОЛТНУЮ страницу результата Т-Банка («Оплачено» с кнопкой
+	// «В магазин») вместо мгновенного редиректа на наш сайт. Нужно ТОЛЬКО для
+	// тест-кейса активации «Получите результат платежа Оплачено». В проде = false
+	// (иначе ломается возврат на /payment/result?invoice_id=... с поллингом статуса).
+	omitSuccessURL bool
+	httpClient     *http.Client
 }
 
-func NewTKassaProvider(terminalKey, password, taxation string, sendReceipt, disableRecurrent bool) *TKassaProvider {
+func NewTKassaProvider(terminalKey, password, taxation string, sendReceipt, disableRecurrent, omitSuccessURL bool) *TKassaProvider {
 	return &TKassaProvider{
 		terminalKey:      terminalKey,
 		password:         password,
@@ -48,6 +54,7 @@ func NewTKassaProvider(terminalKey, password, taxation string, sendReceipt, disa
 		taxation:         taxation,
 		sendReceipt:      sendReceipt,
 		disableRecurrent: disableRecurrent,
+		omitSuccessURL:   omitSuccessURL,
 		httpClient:       &http.Client{Timeout: 15 * time.Second},
 	}
 }
@@ -182,11 +189,15 @@ func (p *TKassaProvider) CreatePayment(ctx context.Context, params domain.Create
 		body["Recurrent"] = "Y"
 		body["CustomerKey"] = params.CustomerKey
 	}
-	if params.SuccessURL != "" {
-		body["SuccessURL"] = params.SuccessURL
-	}
-	if params.FailURL != "" {
-		body["FailURL"] = params.FailURL
+	// omitSuccessURL (флаг терминала для тест-кейса «Оплачено»): не шлём URL'ы —
+	// форма покажет дефолтную страницу результата Т-Банка вместо редиректа.
+	if !p.omitSuccessURL {
+		if params.SuccessURL != "" {
+			body["SuccessURL"] = params.SuccessURL
+		}
+		if params.FailURL != "" {
+			body["FailURL"] = params.FailURL
+		}
 	}
 	if params.NotificationURL != "" {
 		body["NotificationURL"] = params.NotificationURL

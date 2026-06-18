@@ -53,6 +53,7 @@ func main() {
 		TKassaTaxation:         cfg.TKassaTaxation,
 		TKassaSendReceipt:      cfg.TKassaSendReceipt,
 		TKassaDisableRecurrent: cfg.TKassaDisableRecurrent,
+		TKassaOmitSuccessURL:   cfg.TKassaOmitSuccessURL,
 		AppBaseURL:             cfg.AppBaseURL,
 		Env:                    cfg.Env,
 	})

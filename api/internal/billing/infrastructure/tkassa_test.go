@@ -31,7 +31,7 @@ func TestSignToken(t *testing.T) {
 }
 
 func testProvider(baseURL string) *TKassaProvider {
-	p := NewTKassaProvider("TestTerminal", "secret", "usn_income", true, false)
+	p := NewTKassaProvider("TestTerminal", "secret", "usn_income", true, false, false)
 	if baseURL != "" {
 		p.baseURL = baseURL
 	}
@@ -217,7 +217,7 @@ func TestCreatePaymentDisableRecurrent(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	p := NewTKassaProvider("TestTerminal", "secret", "usn_income", true, true /* disableRecurrent */)
+	p := NewTKassaProvider("TestTerminal", "secret", "usn_income", true, true /* disableRecurrent */, false)
 	p.baseURL = srv.URL
 	if _, err := p.CreatePayment(context.Background(), domain.CreatePaymentParams{
 		Amount: 199000, OrderID: "inv-9", Description: "Подписка Pro",
@@ -230,6 +230,37 @@ func TestCreatePaymentDisableRecurrent(t *testing.T) {
 	}
 	if _, ok := gotBody["CustomerKey"]; ok {
 		t.Errorf("CustomerKey должен отсутствовать при disableRecurrent=true, got %v", gotBody["CustomerKey"])
+	}
+}
+
+// omitSuccessURL=true должен убрать SuccessURL/FailURL из Init, чтобы форма
+// показала дефолтную страницу результата Т-Банка (тест-кейс «Оплачено»).
+func TestCreatePaymentOmitSuccessURL(t *testing.T) {
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewDecoder(r.Body).Decode(&gotBody)
+		json.NewEncoder(w).Encode(map[string]any{
+			"Success": true, "Status": "NEW", "PaymentId": "700010",
+			"PaymentURL": "https://securepay.tinkoff.ru/pay/700010",
+		})
+	}))
+	defer srv.Close()
+
+	p := NewTKassaProvider("TestTerminal", "secret", "usn_income", true, false, true /* omitSuccessURL */)
+	p.baseURL = srv.URL
+	if _, err := p.CreatePayment(context.Background(), domain.CreatePaymentParams{
+		Amount: 199000, OrderID: "inv-10", Description: "Подписка Pro",
+		SuccessURL:    "https://app/payment/result?invoice_id=inv-10",
+		FailURL:       "https://app/payment/result?invoice_id=inv-10",
+		CustomerEmail: "u@example.com",
+	}); err != nil {
+		t.Fatalf("CreatePayment: %v", err)
+	}
+	if _, ok := gotBody["SuccessURL"]; ok {
+		t.Errorf("SuccessURL должен отсутствовать при omitSuccessURL=true, got %v", gotBody["SuccessURL"])
+	}
+	if _, ok := gotBody["FailURL"]; ok {
+		t.Errorf("FailURL должен отсутствовать при omitSuccessURL=true, got %v", gotBody["FailURL"])
 	}
 }
 
