@@ -334,6 +334,26 @@
         </template>
       </section>
 
+      <!-- Legal documents -->
+      <section class="mb-8">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-ink-faint pb-2 mb-4 border-b border-rim">
+          Документы
+        </h2>
+        <div class="flex flex-col divide-y divide-rim">
+          <NuxtLink
+            v-for="d in legalDocs"
+            :key="d.to"
+            :to="d.to"
+            class="flex items-center justify-between gap-4 py-3 group"
+          >
+            <span class="text-[15px] text-ink group-hover:text-brand transition-colors">{{ d.title }}</span>
+            <svg class="flex-shrink-0 text-ink-faint group-hover:text-brand transition-colors" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </NuxtLink>
+        </div>
+      </section>
+
       <!-- About -->
       <section>
         <h2 class="text-xs font-semibold uppercase tracking-wider text-ink-faint pb-2 mb-4 border-b border-rim">
@@ -352,6 +372,12 @@
 import { formatPrice, usePayment, type PaymentItem } from '~/composables/usePayment'
 
 useHead({ title: 'Настройки' })
+
+const legalDocs = [
+  { to: '/legal/offer', title: 'Договор-оферта' },
+  { to: '/legal/privacy', title: 'Политика конфиденциальности' },
+  { to: '/legal/consent', title: 'Согласие на обработку персональных данных' },
+]
 
 const { theme, toggle } = useTheme()
 const { palette, palettes, set: setPalette } = usePalette()

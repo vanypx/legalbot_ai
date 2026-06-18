@@ -75,6 +75,7 @@ services:
       TKASSA_TAXATION: ${TKASSA_TAXATION:-usn_income}
       TKASSA_SEND_RECEIPT: ${TKASSA_SEND_RECEIPT:-true}
       TKASSA_DISABLE_RECURRENT: ${TKASSA_DISABLE_RECURRENT:-false}
+      TKASSA_OMIT_SUCCESS_URL: ${TKASSA_OMIT_SUCCESS_URL:-false}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
     ports:
       - "127.0.0.1:8080:8080"   # только localhost; вебхук Т-Кассы идёт через nginx

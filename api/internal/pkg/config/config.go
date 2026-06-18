@@ -24,7 +24,11 @@ type Config struct {
 	// только для прохождения тест-кейса «обычная оплата» при активации терминала.
 	// В проде = false (иначе не сохранится RebillId → сломается автопродление).
 	TKassaDisableRecurrent bool
-	AppBaseURL             string // публичный URL фронтенда — для SuccessURL/FailURL/NotificationURL
+	// TKassaOmitSuccessURL не передаёт SuccessURL/FailURL в Init — форма Т-Банка
+	// показывает дефолтную страницу «Оплачено». Только для тест-кейса активации.
+	// В проде = false (иначе сломается возврат на /payment/result).
+	TKassaOmitSuccessURL bool
+	AppBaseURL           string // публичный URL фронтенда — для SuccessURL/FailURL/NotificationURL
 }
 
 func Load() *Config {
@@ -44,6 +48,7 @@ func Load() *Config {
 		TKassaTaxation:         getEnv("TKASSA_TAXATION", "usn_income"),
 		TKassaSendReceipt:      getEnv("TKASSA_SEND_RECEIPT", "true") == "true",
 		TKassaDisableRecurrent: getEnv("TKASSA_DISABLE_RECURRENT", "false") == "true",
+		TKassaOmitSuccessURL:   getEnv("TKASSA_OMIT_SUCCESS_URL", "false") == "true",
 		AppBaseURL:             getEnv("APP_BASE_URL", "http://localhost:3000"),
 	}
 }

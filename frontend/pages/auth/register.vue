@@ -9,7 +9,7 @@
           <img src="/favicon-black.svg" width="80" height="80" alt="LegalBot" class="rounded-2xl ring-1 ring-rim" />
         </div>
         <h1 class="text-2xl font-bold text-ink">Регистрация</h1>
-        <p class="text-base text-ink-muted mt-1.5">Создайте аккаунт для сохранения истории</p>
+        <p class="text-base text-ink-muted mt-1.5">Создайте аккаунт</p>
       </div>
 
       <!-- Form -->
@@ -84,13 +84,23 @@
             </button>
           </div>
         </div>
+        <label class="flex items-start gap-2.5 cursor-pointer select-none">
+          <input v-model="accepted" type="checkbox" class="mt-0.5 h-4 w-4 flex-shrink-0 cursor-pointer" :style="{ accentColor: 'var(--accent)' }" />
+          <span class="text-[13px] text-ink-muted leading-snug">
+            Я принимаю условия
+            <NuxtLink to="/legal/offer" target="_blank" class="text-brand hover:underline">Договора-оферты</NuxtLink>,
+            <NuxtLink to="/legal/privacy" target="_blank" class="text-brand hover:underline">Политики конфиденциальности</NuxtLink>
+            и даю
+            <NuxtLink to="/legal/consent" target="_blank" class="text-brand hover:underline">согласие на обработку персональных данных</NuxtLink>
+          </span>
+        </label>
         <Transition name="error-slide">
           <p v-if="error" class="text-sm text-danger text-center">{{ error }}</p>
         </Transition>
         <button
           type="submit"
           class="w-full py-3 rounded-lg bg-brand text-white text-sm font-semibold hover:bg-brand-lit transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed mt-1"
-          :disabled="loading"
+          :disabled="loading || !accepted"
         >
           {{ loading ? 'Создание...' : 'Создать аккаунт' }}
         </button>
@@ -115,6 +125,7 @@ const email = ref('')
 const password = ref('')
 const confirm = ref('')
 const error = ref('')
+const accepted = ref(false)
 const showPassword = ref(false)
 const showConfirm = ref(false)
 
@@ -140,6 +151,10 @@ const strengthPercent = computed(() => [0, 25, 50, 75, 100][strength.value])
 
 async function handleRegister() {
   error.value = ''
+  if (!accepted.value) {
+    error.value = 'Необходимо принять условия и дать согласие на обработку персональных данных'
+    return
+  }
   if (password.value !== confirm.value) {
     error.value = 'Пароли не совпадают'
     return
