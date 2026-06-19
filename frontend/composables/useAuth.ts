@@ -179,7 +179,9 @@ export function useAuth() {
 
   function resolvePostAuthRedirect(nextPath?: unknown) {
     const safeNext = normalizeInternalPath(nextPath)
-    if (!safeNext || isAuthRoute(safeNext)) return '/analyze'
+    // '/' — публичный лендинг, не «домашняя» для авторизованного: после входа
+    // ведём в приложение, а не на маркетинговую страницу.
+    if (!safeNext || safeNext === '/' || isAuthRoute(safeNext)) return '/analyze'
     return safeNext
   }
 
