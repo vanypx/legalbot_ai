@@ -10,8 +10,11 @@ export default defineNuxtConfig({
   googleFonts: {
     families: {
       Inter: [400, 500, 600, 700],
-      Manrope: [500, 600, 700, 800],
-      'JetBrains Mono': [400, 500],
+      // Manrope/JetBrains Mono используются и приложением, и лендингом
+      // (pages/index.vue). Веса 300/400/800 и mono-700 — для лендинга.
+      // Эти семейства, в отличие от Sora/Space Mono, имеют кириллицу.
+      Manrope: [300, 400, 500, 600, 700, 800],
+      'JetBrains Mono': [400, 500, 700],
     },
     display: 'swap',
     download: true,
@@ -35,6 +38,7 @@ export default defineNuxtConfig({
     pageTransition: { name: 'page-fade', mode: 'out-in' },
     layoutTransition: { name: 'layout-fade', mode: 'out-in' },
     head: {
+      htmlAttrs: { lang: 'ru' },
       title: 'LegalBot AI',
       titleTemplate: '%s — LegalBot AI',
       meta: [

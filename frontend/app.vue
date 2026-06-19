@@ -51,8 +51,10 @@ onMounted(() => {
   initSidebar()
 })
 
-const authRoutes = ['/auth/login', '/auth/register']
-const showSidebar = computed(() => !authRoutes.includes(route.path))
+// Маршруты без app-chrome (сайдбар/моб. топ-бар): экраны авторизации и
+// публичный лендинг на корне — он полноэкранный, со своей айдентикой.
+const noChromeRoutes = ['/auth/login', '/auth/register', '/']
+const showSidebar = computed(() => !noChromeRoutes.includes(route.path))
 
 // Любой переход user: <obj> → null (logout, протухший cookie из 401-хендлера)
 // принудительно отправляет на login через router. Решает overlay-баг,
