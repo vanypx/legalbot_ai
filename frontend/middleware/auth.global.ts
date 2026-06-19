@@ -16,9 +16,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return navigateTo(auth.resolvePostAuthRedirect(to.query.next), { replace: true })
   }
 
-  // Корень "/" — публичный лендинг. Залогиненных уводим сразу в приложение
-  // (их главная — анализ), анонимам показываем лендинг.
-  if (to.path === '/' && auth.isLoggedIn.value) {
-    return navigateTo('/analyze', { replace: true })
-  }
+  // Корень "/" — публичный лендинг, доступен всем (в т.ч. залогиненным:
+  // у них в навбаре кнопка «Открыть приложение» → /analyze). Не редиректим.
 })
