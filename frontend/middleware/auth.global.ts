@@ -2,9 +2,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // SSR отключён (nuxt.config.ts: ssr: false), middleware всегда на клиенте.
   const auth = useAuth()
   const isPublicAuthRoute = to.path === '/auth/login' || to.path === '/auth/register'
-  // Правовые документы (оферта/политика/согласие) — публичные: доступны без
-  // авторизации, в т.ч. модератору эквайринга по прямой ссылке.
-  const isPublicRoute = isPublicAuthRoute || to.path.startsWith('/legal')
+  // Публичные без авторизации: лендинг ("/"), правовые документы
+  // (оферта/политика/согласие — в т.ч. модератору эквайринга по прямой ссылке).
+  const isPublicRoute = isPublicAuthRoute || to.path === '/' || to.path.startsWith('/legal')
 
   await auth.init()
 
@@ -16,9 +16,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return navigateTo(auth.resolvePostAuthRedirect(to.query.next), { replace: true })
   }
 
-  // Корень "/" — это не самостоятельный раздел; страница по умолчанию — анализ.
-  // Редирект делаем тут, чтобы избежать промежуточной пустой страницы.
-  if (to.path === '/') {
+  // Корень "/" — публичный лендинг. Залогиненных уводим сразу в приложение
+  // (их главная — анализ), анонимам показываем лендинг.
+  if (to.path === '/' && auth.isLoggedIn.value) {
     return navigateTo('/analyze', { replace: true })
   }
 })

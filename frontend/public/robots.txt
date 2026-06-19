@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /$
+Allow: /legal
+Disallow: /auth/
+Disallow: /admin
+Disallow: /settings
+Disallow: /chat
+Disallow: /analyze
+Disallow: /subscription
+Disallow: /payment
+
+Sitemap: https://legalbot-ai.ru/sitemap.xml

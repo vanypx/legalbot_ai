@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "marked": "^14.0.0",
-    "nuxt": "^3.13.2"
+    "nuxt": "^3.13.2",
+    "three": "^0.184.0"
   },
   "devDependencies": {
     "@nuxtjs/google-fonts": "^3.2.0",
