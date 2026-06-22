@@ -1,6 +1,11 @@
 # Стек наблюдаемости (опциональный). Поднимается отдельно:
 #   docker compose -f docker-compose.observability.yml up -d
 #
+# Своё имя compose-проекта (name ниже) — чтобы основной деплой с
+# `docker compose up -d --remove-orphans` не удалял loki/grafana/promtail
+# как «чужие» контейнеры (оба стека лежат в /opt/legalbot и иначе делили бы
+# один проект по имени каталога).
+#
 # Promtail сидит в той же docker-сети хоста и подбирает контейнеры
 # через Docker socket, поэтому видит логи api/rag/postgres/etc независимо
 # от того, в каком compose-проекте они запущены.
@@ -8,6 +13,8 @@
 # UI:
 #   Grafana  → http://localhost:3001  (admin / admin)
 #   Loki     → http://localhost:3100  (API, не для людей)
+
+name: legalbot-obs
 
 services:
   loki:
